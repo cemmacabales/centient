@@ -128,3 +128,40 @@ The **[D4 demo video](https://drive.google.com/drive/folders/11SiPEsUuHDKGgJcfm3
 | Phone recordings for the #137 cases (iOS) | D3 | Held outside the repository; not yet reviewed on record |
 | Recording: connect → rank → instant USDC → reconciled | D3 | Covered by the [D4 demo video](https://drive.google.com/drive/folders/11SiPEsUuHDKGgJcfm3yWfejjQuOElUD9) |
 | 3–5 minute demo (connect → rank → validate → instant USDC → stellar.expert → reconciler) | D4 | [D4 demo video](https://drive.google.com/drive/folders/11SiPEsUuHDKGgJcfm3yWfejjQuOElUD9): 3:58, captioned, recorded 30 September |
+
+## Sprint 2
+
+### Contracts and accounts
+
+| Item | Value |
+| --- | --- |
+| Campaign escrow (live) | [`CDR5R7WRYSOTL5SWFL66L3N5ZRKODU6K3NFRX4V4TNCXPTFDNLDNIXUU`](https://stellar.expert/explorer/testnet/contract/CDR5R7WRYSOTL5SWFL66L3N5ZRKODU6K3NFRX4V4TNCXPTFDNLDNIXUU), wasm `773e91b0…`, deployed 25 Nov ([upload](https://stellar.expert/explorer/testnet/tx/250d8c40d77f1c9bd9701840ef242f04d09968f716ccbc9a0fd5a42760219e46), [deploy](https://stellar.expert/explorer/testnet/tx/119f855cbbb6c473c5d2c60159f8d69615923ed6ef397f4bc0957422c5c27406)) |
+| Escrow proof deployment (not configured) | [`CA2MI2SE5YU65ILZBT2M2VRV5UAS4OQR55P6Y4K6KLTWHMUJ5BGFYDDB`](https://stellar.expert/explorer/testnet/contract/CA2MI2SE5YU65ILZBT2M2VRV5UAS4OQR55P6Y4K6KLTWHMUJ5BGFYDDB), the first run of `deploy.sh` (#247) |
+| USDC Stellar Asset Contract | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
+| Escrow admin and payout destination | The payout account [`GCP34RIT…4BUO`](https://stellar.expert/explorer/testnet/account/GCP34RITQIVSLHS5T4XZRENIBUS3T7FHL3VSR24GK7HPMHGAAKWK4BUO), thresholds 2/2/2 |
+| `stellar.toml` | [centient.work/.well-known/stellar.toml](https://centient.work/.well-known/stellar.toml) |
+
+### D1 escrow transactions
+
+| What | Transaction |
+| --- | --- |
+| Pilot fund, 2 USDC | [`de55f2aa…`](https://stellar.expert/explorer/testnet/tx/de55f2aa1079b1513c85c3df321d532d0aa4e1e96f081a06d08fdae10bb0363a) |
+| Tranche queued, 1 USDC (ops key + co-signer) | [`3698150f…`](https://stellar.expert/explorer/testnet/tx/3698150f6ec223ce7d3a4f74a065bbf9c8478ee12ec7bc387680ae097899994c) |
+| Tranche executed after 24 h by the upkeep job | [`1840e16b…`](https://stellar.expert/explorer/testnet/tx/1840e16b4e30550d87d062471c77c01311232634e111efdf9207c6898b71f78c) |
+| Test payouts from the released tranche | [`e7b7b619…`](https://stellar.expert/explorer/testnet/tx/e7b7b61944050d27961cc33d62e0060b8a80e6e9032957f3c6787f787d222c4a), [`99b37d80…`](https://stellar.expert/explorer/testnet/tx/99b37d8015609c8b8326729bbbf18eb397531ff63ad04c1c93902e6ac065e40d), [`bfba2ea6…`](https://stellar.expert/explorer/testnet/tx/bfba2ea67127f90d0816ad3407943161eea252b2cc0263c93afe2550ee837cc9) |
+| Reclaim by the funder alone | [`5c58c593…`](https://stellar.expert/explorer/testnet/tx/5c58c593f6c90e2519aeaf805aa34f077cdbd607133cd0042cbc13ce59109f61) (pilot), [`bf767c37…`](https://stellar.expert/explorer/testnet/tx/bf767c3793007a6a9c43f411ba603878ef4dd09b9de013e0d9ea01601810a3f7) (#250), [`cad9ed1a…`](https://stellar.expert/explorer/testnet/tx/cad9ed1a665fd857e1b6c8093b8300756c060818211600578a0d96c1e2673938) (#251 dashboard) |
+| Admin refund to the funder | [`df54edd0…`](https://stellar.expert/explorer/testnet/tx/df54edd070bf5c3d3e068c497ea56d58f588034490efd50d4a2a8db0ef507681) |
+| TTL extension by the upkeep job | [`d7bd0caa…`](https://stellar.expert/explorer/testnet/tx/d7bd0caa40fa676117cbaee8320b06cc7599c457123d243f355c377d311df29d) |
+
+### Builds
+
+| Build | SHA | Notes |
+| --- | --- | --- |
+| W1 promotion | [`6761a7f`](https://github.com/artisam-centient/centient/commit/6761a7f72ff40014377fa56ca62578f1ed29253e) | Email opt-in and send queue (#277); link hotfix [`d36f663`](https://github.com/artisam-centient/centient/commit/d36f663cbfd7fa17dbce2da8f793bf9632db194e); deep links [`102f2dc`](https://github.com/artisam-centient/centient/commit/102f2dc013ecb04dd430bb929948515dce03f0e0) |
+| Soroban prep | [`43cf295`](https://github.com/artisam-centient/centient/commit/43cf2951fce7c16960039d4a970e49fe7df1483f) | #284 |
+| W1 gate | [`1ccbd7f`](https://github.com/artisam-centient/centient/commit/1ccbd7f08add0e4599c1502c6f391eb529a79646) | Escrow contract and Zender email (#289); #268 closed here |
+| W2 promotion | [`cf4a3d2`](https://github.com/artisam-centient/centient/commit/cf4a3d20f73b7faf88b8cb55f616b8fafa458964) | SEP-10, dashboard, indexer, Fund with Varial (#296) |
+| W2 gate | [`588261b`](https://github.com/artisam-centient/centient/commit/588261b9b7710efba67035f06968e43d8a2b85d3) | Tranche release, refund, upkeep (#299); #266 closed here. [`/api/version`](https://centient.work/api/version) reports the live SHA |
+
+Each week's journey evidence and recordings are posted on its gate issue (#268, #266).
+

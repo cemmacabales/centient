@@ -72,6 +72,48 @@ The words this book uses, and what each one means precisely.
 
 **Reserve reclaim.** Releasing a sponsored reserve back to Centient once it is no longer needed and it is safe to do so.
 
+## Partner campaigns and escrow (Sprint 2)
+
+**Partner.** An organisation that funds a campaign from its own Stellar wallet and signs in with SEP-10. In Sprint 2 the partner wallet is Varial.
+
+**Partner campaign.** A partner's own campaign record (`partner_campaigns`). Its id is the escrow campaign key. It holds the partner account, a name, and the budget and tranche cap the partner intends; the amounts themselves are read from the contract.
+
+**Campaign escrow.** The Soroban contract that holds every partner campaign's USDC until it is released, refunded or reclaimed. It is immutable, with no upgrade function.
+
+**Tranche.** One release from a campaign's escrow to the payout account. At most the funder's tranche cap, one queued at a time, executable 24 hours after it is queued.
+
+**Tranche cap.** The largest tranche the payout account may queue for a campaign. The funder sets it with each `fund` call.
+
+**Release.** `queue_release` (two payout-account signatures) followed 24 hours later by `execute_release` (anyone). The money goes only to the payout account.
+
+**Refund.** The payout account returns a campaign's unreleased balance to the recorded funder and closes the campaign.
+
+**Reclaim.** The funder takes back a campaign's unreleased balance at any time, with no Centient key. It cancels a queued tranche and closes the campaign.
+
+**Released-tranche rule.** The co-signer's refusal (`above_released_tranches`) of any payout from an escrow-funded campaign that would go past what the escrow has released.
+
+**Escrow indexer.** The job that reads the contract's events through Stellar RPC and records each one exactly once, keyed by the RPC event id.
+
+**Upkeep.** The hourly job that executes due tranches, extends contract-storage TTLs and alerts on indexer lag. It signs with a fee-only key.
+
+**TTL.** How long a Soroban storage entry stays live. An entry whose TTL runs out is archived and must be restored before use.
+
+**Anchor.** A dataset export's Merkle root stored in the escrow, write-once, so a delivered dataset's fingerprint can't be swapped later (Week 3).
+
+**SEP-1, SEP-10, SEP-7.** Stellar standards: `stellar.toml` discovery, sign-in by signed challenge, and payment-request links. SEP-7 was cut from Sprint 2.
+
+**Stellar RPC.** The Soroban-era Stellar API, used for contract calls, simulation and events. Horizon is still used for classic payments.
+
+## Contributor email (Sprint 2)
+
+**Notice.** An email telling a contributor that new funded work is open. At most one per person per Manila day.
+
+**Reminder.** One email about a task the contributor was served but did not answer for 24 hours. At most once per task.
+
+**Send log.** The `email_sends` table, which is both the queue and the permanent record of every send.
+
+**Quiet hours.** 21:00–08:00 Asia/Manila. A notice due then waits until 08:00.
+
 ## Process
 
 **Dev cut.** Wednesday, end of day. After it, the week's build is frozen for QA.

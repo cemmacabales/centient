@@ -1,6 +1,6 @@
 # Decisions
 
-Every decision that changed scope, topology or process during the sprint, with the reason and where it is recorded. Architecture decisions are kept as ADRs in the repository. Owner decisions on review questions are numbered D-*n*.
+Every decision that changed scope, topology or process during either sprint, with the reason and where it is recorded. Architecture decisions are kept as ADRs in the repository. Owner decisions on review questions are numbered D-*n*.
 
 ## Where delivery differs from the SOW
 
@@ -27,6 +27,17 @@ The Statement of Work is never edited. Every place the delivered system departs 
 | [ADR-0001](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0001-simulated-cosigner-isolation.md) | The policy co-signer runs in **its own Railway project inside the existing workspace**, simulating the account boundary with every boundary Railway and Postgres can enforce | Accepted, 8 Sep | Meets *server* isolation, not *account* isolation. `same-workspace` fails closed on mainnet, so a separate account is required before #51 |
 | [ADR-0002](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0002-seeded-credentials-accepted-on-testnet-qa.md) | Seeded QA credentials are **accepted for the internal testnet QA pass** | Accepted, 9 Sep; amended 28 Sep | The code exit criteria are met in #48. Rotating the live accounts is out of scope, because the SOW does not ask for it. Revisit before any mainnet work |
 | [ADR-0003](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0003-freighter-only-wallet-support.md) | **Freighter only**; Albedo is descoped from Deliverable 2 | Accepted, 14 Sep; amended 22 Sep | The QA matrix halves. The amendment records that the mobile gap is closed by Freighter Mobile over WalletConnect v2, which is a second transport for Freighter and not a second wallet |
+| [ADR-0004](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0004-wallet-native-quality-guards.md) | Key the quality guards to the proven wallet; retire shared-wallet as a submit guard | Accepted, 21 Sep | — |
+| [ADR-0005](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0005-submit-enqueues-worker-pays.md) | Submit enqueues the payout; the worker pays it | Accepted, 21 Sep | A submission never broadcasts; it writes the payout row and one job in one transaction, and the worker pays |
+| [ADR-0006](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0006-journal-payout-envelopes.md) | Journal every payout envelope before it is submitted | Accepted, 21 Sep | One open envelope per submission is a database rule; an attempt is voided only on proof it cannot apply |
+| [ADR-0007](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0007-retire-accumulate-then-withdraw.md) | Retire accumulate-then-withdraw; sunset the legacy balances | Accepted, 21 Sep | Nothing new accrues; legacy balances stay withdrawable until zero |
+| [ADR-0008](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0008-reconcile-multisig-payouts.md) | Reconcile multisig payouts on proof only | Accepted, 21 Sep | — |
+| [ADR-0009](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0009-payout-setup-signed-at-sign-in.md) | Ask for payout setup's signature at sign-in on the Freighter mobile app | Accepted, 30 Sep | — |
+| [ADR-0010](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0010-xp-is-never-money.md) | XP is never money, and it is written beside the payout rail | Accepted, 12 Oct | Between the sprints |
+| [ADR-0011](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0011-tiers-gate-access-never-pay.md) | Tiers gate which tasks are open, never what they pay; a missed floor holds, never demotes | Accepted, 12 Oct | Between the sprints |
+| [ADR-0012](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0012-weekly-board-and-event-codes.md) | The weekly board ranks careful work and shows no money; event codes give a stamp, never a place | Accepted, 12 Oct | Between the sprints |
+| [ADR-0013](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0013-email-queue-inside-the-free-tier.md) | Contributor email goes through **one idempotent queue** that is also the send log, inside a daily and monthly budget, with quiet hours and a per-person cap | Accepted, 25 Nov; amended 25 Nov (provider is Zender) | Sprint 2 D3. 0 duplicate sends by construction; a send with no answer is never retried |
+| [ADR-0014](https://github.com/artisam-centient/centient/blob/develop/docs/adr/0014-campaign-escrow-and-key-custody.md) | **One immutable escrow contract**, released by the 2-of-3 payout account after 24 hours; refund only to the funder; reclaim by the funder alone | Accepted, 25 Nov; addendum 30 Nov (partner campaigns) | Sprint 2 D1. A defect means a fresh deployment; escrowed money never becomes spendable until a tranche is released |
 
 ## Owner decisions
 
@@ -43,6 +54,21 @@ The Statement of Work is never edited. Every place the delivered system departs 
 | D-6 | PostHog backend capture, a staging subdomain, email notifications | **Not D2 scope.** Each gets its own issue if still wanted | 15 Sep |
 | D-7 | Which network does the sprint deliver on? | **Stellar testnet only.** The mainnet preflight (#50) and smoke payout (#51) are out of scope | 25 Sep |
 | — | Existing email accounts | Email registration is retired (`410`). An existing email account claims a wallet and then signs in with it, and cannot earn or withdraw before the claim | 15 Sep |
+
+## Sprint 2 decisions
+
+| Decision | Why | Date |
+| --- | --- | --- |
+| **One deliverable per week**, in the order W1 D3 → W2 D1 → W3 D2 → W4 D4 | Email first so opt-in is live early; the escrow before D2 and D4, which read from it | 23 Nov |
+| **Day 1 is Monday 23 November 2026**, Day 30 Tuesday 22 December | Program schedule | 22 Nov |
+| **Built by hand**, one issue in flight at a time, each on its own branch off `develop` | Same as Sprint 1 | 22 Nov |
+| **Freighter is now Varial** in the UI copy and Sprint 2 issues | The wallet was rebranded upstream; code identifiers and ADR-0003 keep the Freighter name | 24 Nov |
+| **Email provider is Zender**, not Resend | Resend refused sends on 25 Nov; only the last call changed (ADR-0013 amendment) | 25 Nov |
+| The Gmail `List-Unsubscribe` header is **deferred** | Zender's API takes no custom headers; every email still has its own one-click unsubscribe | 25 Nov |
+| A gate's 24-hour reminder wait may be shortened by backdating a test row, if disclosed on the gate | Lets a week close the same day its build is ready | 26 Nov |
+| **SEP-7 is cut**, the first item in the declared cut order | Partner funding goes through Varial; the contingency stays unused | 30 Nov |
+| A partner campaign is **its own row**; only a released tranche credits a task campaign | Escrowed money must never look spendable (ADR-0014 addendum) | 30 Nov |
+| **CodeRabbit and Codex reviews are off.** The owner reviews every PR by hand, and GitHub Actions `CI` is the merge gate again | Review by hand; `scripts/ci-local.sh` is the fallback if Actions is down | 23–24 Nov |
 
 ## Process decisions
 

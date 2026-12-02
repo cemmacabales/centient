@@ -1,4 +1,8 @@
-# Full changelog
+# Sprint 1 changelog
+
+{% hint style="info" %}
+This page covers Sprint 1. Sprint 2 is in the [Sprint 2 changelog](../sprint-2/changelog.md), and the work between the two sprints is in [Between the sprints](../sprint-2/between-sprints.md).
+{% endhint %}
 
 Every pull request merged since the sprint began on 7 September 2026, generated from GitHub. Dates are Asia/Manila. Commit links open the merge commit on the public mirror, and PR and issue numbers refer to the private development repository.
 

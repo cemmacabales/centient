@@ -1,6 +1,6 @@
 # How work is delivered
 
-The same cycle runs every week, and each change passes the same gates.
+The same cycle runs every week, and each change passes the same gates. Sprint 2 changed the cycle and the review gates; see [Sprint 2](#sprint-2) at the end of this page. The sections before it describe Sprint 1.
 
 ## The weekly cycle
 
@@ -57,3 +57,45 @@ feature/issue-N  →  develop  →  staging  →  main
 * Testnet only (D-7). Never submit a mainnet transaction.
 * Never retry an ambiguous payout. Reconcile it, because a blind retry is how a double payment happens.
 * Never mix up testnet and mainnet in a report. Redact keys, seeds and raw logs.
+
+## Sprint 2
+
+**One deliverable per week.** Each week's issues are built one at a time, then the week's gate issue promotes the deliverable and posts its evidence. There is no separate Thursday–Friday QA window. The gate runs the deliverable's journeys end to end on the promoted SHA.
+
+### One issue, one branch, one PR
+
+1. Branch off `develop` for the single issue in flight, and open a PR with tests.
+2. GitHub Actions `CI` is green: `build` (migrations, the full test suite, typecheck, `cargo test` for the contracts, the production build) and `payments-lane`.
+3. The owner reviews the PR by hand. Every review thread is resolved.
+4. The owner merges, or names the PR for someone else to merge. No bot merges.
+5. The issue closes with its evidence (tx hashes, links) and its roadmap row is updated.
+
+| Gate | Sprint 2 |
+| --- | --- |
+| GitHub Actions `CI` (`build`, `payments-lane`) | Required on every PR. Back as the gate since 23 Nov; `scripts/ci-local.sh <sha>` is the fallback |
+| `verify-commit-identities`, `single-contributor/verified` | Unchanged: every authored commit belongs to the builder, with no AI or bot co-author |
+| CodeRabbit | **Off** since 24 Nov (`.coderabbit.yaml`) |
+| Codex review | **Not used** since 23 Nov. A thread an automated reviewer leaves anyway is an ordinary comment |
+| Owner review | **Required.** The owner reviews every PR by hand |
+
+### How a week ships
+
+1. Promote `develop` → `staging` with a promotion PR.
+2. Apply infrastructure changes with `railway config apply` from `.railway/railway.ts` (plan first, 0 destroys expected).
+3. Check the build on [beta.centient.work](https://beta.centient.work), then redeploy `web` (and the co-signer when it changed) for [centient.work](https://centient.work).
+4. Confirm [`/api/version`](https://centient.work/api/version) reports the promoted SHA.
+5. Run the deliverable's journeys end to end on testnet and post the evidence on the week's gate issue.
+6. Push the same SHAs to both public mirrors, so every evidence link resolves.
+
+A `develop` merge alone ships nothing.
+
+### Week gates
+
+| Week | Deliverable | Gate issue | Status |
+| --- | --- | --- | --- |
+| 1 | D3 Contributor email | #268 | ✅ Closed 26 Nov at [`1ccbd7f`](https://github.com/artisam-centient/centient/commit/1ccbd7f08add0e4599c1502c6f391eb529a79646) |
+| 2 | D1 Partner campaign escrow | #266 | ✅ Closed 2 Dec at [`588261b`](https://github.com/artisam-centient/centient/commit/588261b9b7710efba67035f06968e43d8a2b85d3) |
+| 3 | D2 Dataset export and provenance | #269 | ⏳ 12–13 Dec |
+| 4 | D4 Payout security and on-chain proof | #270 | ⏳ 18–19 Dec |
+| Release | Regression on one frozen SHA, CI green, evidence index | #267 | ⏳ 21–22 Dec |
+

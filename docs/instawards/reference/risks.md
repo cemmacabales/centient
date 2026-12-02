@@ -37,6 +37,25 @@ What is not finished and what is accepted as a known limit. Each item is a way t
 | **A failed campaign refund is not retried** (`refundCampaignBalance` swallows a failed credit) | Testnet only (D-7). The refund is keyed per submission, so a missed one can be re-credited by hand without double-crediting. On 28 September no real payout had ever failed; the only failed campaign payout is a D1 QA fixture that is never refunded by design | After the release, in [#163](https://github.com/webnxt-2030/Centient/issues/163), which makes the refund durable |
 | **Cap alerts are fire-and-forget** | Ledger-based health monitoring raises the same alert, and the `wallet-health` cron reports each alert's delivery outcome. #47 kept this deliberately: a slow Discord or Redis must never delay a payer. Its new co-signer alerts are sent the same way | If an alert is missed that the health cron did not also raise |
 
+## Sprint 2
+
+*Added 2 December 2026.*
+
+| # | Item | Why it matters | Action |
+| --- | --- | --- | --- |
+| S2-1 | **Railway secret rotation (#217)** is still open | #265's rotation drill (Week 4) rotates the same co-signer secret | Settle #217 first, or together with #265 |
+| S2-2 | **Railway's auto-deploy can sit waiting** on check suites that never run | A promotion can look shipped while `web` still runs the old SHA | Confirm `/api/version` after every promotion; deploy `web` by hand when it waits |
+| S2-3 | **Weeks 3 and 4 have no slack of their own.** The 8 h contingency is reserved for D1's features, which finished without using it | A slip in D2 lands on D4 and the Day 30 release | Mark a slipped row the same day; apply the declared cut order |
+| S2-4 | **The release gate re-runs the escrow journey**, whose tranche needs 24 hours | The release can't finish on Day 30 if the tranche is queued late | Queue the release-gate tranche by Sunday 20 Dec |
+
+| Accepted limit | Accepted because | Revisit when |
+| --- | --- | --- |
+| **No Gmail `List-Unsubscribe` header** | Zender's API takes no custom headers; every email has its own one-click unsubscribe, which is what the scope asks for | When Zender can carry an application's own unsubscribe URL |
+| **A send with no answer from the provider is never retried** (`unknown`) | A duplicate is worse than a miss. Zender's idempotency key would make a retry safe | If misses are seen in the send log |
+| **Email budgets keep the old free-tier defaults** (100 a day, 3,000 a month) | The Zender quota isn't known yet | When the quota is confirmed |
+| **SEP-7 payment links are cut** | First item in the declared cut order | After the sprint |
+| **The escrow has no upgrade path** | An upgrade key could rewrite the rules over a partner's money (ADR-0014) | Never: a fix is a fresh deployment |
+
 ## Small follow-ups
 
 * [ ] #119's CodeRabbit thread: `lib/__tests__/payout-analytics.test.ts` does not clear `POSTHOG_KEY` (a one-line fix).

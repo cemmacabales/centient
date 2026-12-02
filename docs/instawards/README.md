@@ -1,6 +1,21 @@
 # Centient Docs
 
-Weekly milestone reports for Centient's 30-day build sprint. Each week records what shipped, links every Statement of Work item to the commits and on-chain transactions that prove it, and updates the success metrics.
+Development documentation for Centient: what has been built, how it works, and the commits and on-chain transactions that prove it. It covers two 30-day build sprints. Each week records what shipped, the decisions taken, and the evidence.
+
+## Where development stands
+
+*As of Wednesday 2 December 2026, Sprint 2 Day 10. Live build: [`588261b`](https://github.com/artisam-centient/centient/commit/588261b9b7710efba67035f06968e43d8a2b85d3) on [centient.work](https://centient.work).*
+
+| Sprint | Window | State |
+| --- | --- | --- |
+| **Sprint 1** | 7 Sep – 6 Oct 2026 | ✅ **Complete.** D1–D4 each passed QA: the multisig payout rail, wallet-native onboarding, the end-to-end contributor loop, and reconciliation with a public release |
+| **Sprint 2** | 23 Nov – 22 Dec 2026 | 🟡 **In progress, 17 of 28 issues closed.** Week 1 (D3, contributor email) ✅ done 26 Nov. Week 2 (D1, Soroban partner campaign escrow) ✅ done 2 Dec. Week 3 (D2, dataset export and on-chain provenance) starts 7 Dec. Week 4 (D4, payout security and on-chain proof) starts 14 Dec |
+
+**Start with the [Sprint 2 overview](sprint-2/README.md)** for the roadmap, the live Stellar standards and the technical metrics so far. The Sprint 1 pages below are kept as they were when that sprint closed.
+
+## Sprint 1
+
+Sprint 1 rebuilt how money moves and how people sign in. The rest of this page describes it.
 
 | | |
 | --- | --- |
@@ -8,9 +23,9 @@ Weekly milestone reports for Centient's 30-day build sprint. Each week records w
 | **Builder** | Carl Macabales ([@cemmacabales](https://github.com/cemmacabales)) |
 | **Chapter** | Philippines. Chapter Lead: Nelson Lumbres |
 | **Sprint** | 7 September – 6 October 2026 (30 days). Four weekly deliverables, with delivery completing Saturday 3 October |
-| **Live app** | [beta.centient.work](https://beta.centient.work), served from the `staging` branch on Stellar **testnet** |
+| **Live app** | [centient.work](https://centient.work), deployed from the `staging` branch on Stellar **testnet**. [beta.centient.work](https://beta.centient.work) serves the same branch and is where each promotion is checked first |
 | **Source** | [github.com/artisam-centient/centient](https://github.com/artisam-centient/centient), the public repository. It mirrors the development repository at identical commit SHAs |
-| **Network** | **Testnet only.** Nothing in this sprint touches mainnet (D-7) |
+| **Network** | **Testnet only.** Nothing in either sprint touches mainnet (D-7) |
 | **Budget** | $5,000, all development labor (SOW §4.2) |
 
 ## Evidence checklist (SOW §6.2)
@@ -60,7 +75,7 @@ The labeling product already ran before the sprint. The sprint changes **how mon
 
 ## How to read this book
 
-**Start with the current week.** Each [weekly report](weekly-reports/week-1.md) opens with a plain-English summary, then gives the changelog, the decisions taken, the evidence added and what carries forward.
+**Start with the current week.** Sprint 2's [week pages](sprint-2/README.md) and Sprint 1's [weekly reports](weekly-reports/week-1.md) each open with a plain-English summary, then give the changelog, the decisions taken, the evidence added and what carries forward.
 
 **To check one deliverable end to end,** open its page under *Deliverables*. Each page has a traceability table with one row per acceptance item: the item, the change that implements it and the evidence that proves it.
 

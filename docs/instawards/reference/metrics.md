@@ -1,6 +1,10 @@
 # Metrics
 
-The sprint's success metrics, with running totals and how each one is counted.
+Sprint 1's success metrics, with running totals and how each one is counted.
+
+{% hint style="info" %}
+This page covers Sprint 1. Sprint 2's technical metrics are on the [Sprint 2 overview](../sprint-2/README.md#technical-success-metrics-so-far).
+{% endhint %}
 
 ## Counting rules
 
