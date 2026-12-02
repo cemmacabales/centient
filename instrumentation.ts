@@ -7,10 +7,27 @@ export async function register() {
     console.log(`[instrumentation] node ${process.version}`);
     await import("./sentry.server.config");
     await assertPayoutSigningSeparation();
+    await assertPartnerKeysSeparate();
     await startBackgroundWorkers();
   }
   if (process.env.NEXT_RUNTIME === "edge") {
     await import("./sentry.edge.config");
+  }
+}
+
+/**
+ * Refuse to serve if the SEP-10 or SEP-7 signing key (#245) is a payout or
+ * reserve signer (SOW §3.6). Those keys sign on a public endpoint all day.
+ */
+async function assertPartnerKeysSeparate() {
+  const { assertPartnerKeysNotPayoutSigners } = await import("./lib/stellar/key-custody");
+  try {
+    assertPartnerKeysNotPayoutSigners();
+  } catch (err) {
+    console.error("[instrumentation] refusing to start:", err);
+    Sentry.captureException(err, { extra: { context: "partner-key-custody" } });
+    await Sentry.flush(2000).catch(() => {});
+    process.exit(1);
   }
 }
 

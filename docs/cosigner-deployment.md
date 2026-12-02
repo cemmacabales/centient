@@ -52,6 +52,11 @@ CREATE ROLE centient_cosigner LOGIN PASSWORD 'replace-with-a-generated-password'
 GRANT CONNECT ON DATABASE railway TO centient_cosigner;
 GRANT USAGE ON SCHEMA public TO centient_cosigner;
 GRANT SELECT ON public.submissions, public.payout_jobs TO centient_cosigner;
+-- Later migrations add their own grants (payout_attempts in #38; the escrow
+-- columns below in #253), so a freshly made role needs them too:
+GRANT SELECT ON public.payout_attempts TO centient_cosigner;
+GRANT SELECT ("id", "campaignId") ON public.tasks TO centient_cosigner;
+GRANT SELECT ("id", "campaignId", "contractId", "partnerAccount") ON public.partner_campaigns TO centient_cosigner;
 
 -- Future tables must not be readable by default; grant them deliberately.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM centient_cosigner;
@@ -117,9 +122,14 @@ certify nothing. If either allowed read fails, any write succeeds, or the
 The transactions make every probe safe even if a grant is accidentally too
 broad.
 
-Build `COSIGNER_DATABASE_URL` from the Postgres service's **public** connection
-details (`DATABASE_PUBLIC_URL`, or the host and port on its Connect tab), with
-your new user and password substituted in.
+Build `COSIGNER_DATABASE_URL` from the Postgres service's private connection
+details (its `DATABASE_URL`), with your new user and password substituted in.
+Postgres has no public TCP proxy since #217, so running the SQL above from a
+laptop needs a temporary one: add `tcpProxies: { "5432": {} }` to `Postgres` in
+`.railway/railway.ts`, plan and apply, use the `DATABASE_PUBLIC_URL` it creates,
+then delete the proxy (dashboard → Postgres → Networking, or Railway's
+`delete-tcp-proxy`) and drop the line. Omitting `tcpProxies` alone doesn't
+delete a proxy.
 
 **Use the internal host: `postgres.railway.internal`.** Railway's private
 networking carries service-to-service traffic within a project, and under the
@@ -192,7 +202,7 @@ openssl rand -hex 32
    | --- | --- |
    | `STELLAR_POLICY_SIGNER_SECRET` | the policy seed (`S…`) |
    | `COSIGNER_SHARED_SECRET` | the `openssl rand -hex 32` output |
-   | `COSIGNER_DATABASE_URL` | `postgresql://centient_cosigner:…@PUBLIC_HOST:PORT/railway?sslmode=require` |
+   | `COSIGNER_DATABASE_URL` | `postgresql://centient_cosigner:…@postgres.railway.internal:5432/railway` |
    | `COSIGNER_DAILY_CAP_UNITS` | e.g. `1000000000` (100 USDC) — set it independently of the app's cap and at or below the hot-float target; see the [daily-cap runbook](stellar-daily-payout-cap-runbook.md) |
    | `COSIGNER_ISOLATION_LEVEL` | `same-workspace` |
    | `STELLAR_NETWORK` | `testnet` |
@@ -244,7 +254,7 @@ submission, and the #12 suite regression-guards it).
 | App crash-loops: "configured with both COSIGNER_URL and STELLAR_POLICY_SIGNER_SECRET" | The policy seed is still in the app project. Delete it there. |
 | Every payout refused 401 | `COSIGNER_SHARED_SECRET` differs between the two projects. |
 | Every payout refused 409 "no ledger row" | `COSIGNER_DATABASE_URL` points at the wrong database. |
-| Co-signer hangs or times out reaching Postgres | `COSIGNER_DATABASE_URL` uses `postgres.railway.internal`. Private networking is per-project; use the public host. |
+| Co-signer hangs or times out reaching Postgres | The co-signer isn't in the same Railway project as Postgres, or `COSIGNER_DATABASE_URL` doesn't use `postgres.railway.internal`. Private networking is per-project, and Postgres has no public TCP proxy since #217. Keep both in `centient-work` on the internal host. |
 | Refused 409 "already carries broadcast hash" | Working as intended — that payout settled already. Do not retry it; reconcile. |
 | Refused 503 "same-workspace is never permitted on the public network" | `STELLAR_NETWORK=public` under the MVP topology. This is the mainnet gate; see the ADR's exit criteria. |
 | Co-signer exits at boot | A required variable is missing. There are no fallbacks by design; the log names the one. |

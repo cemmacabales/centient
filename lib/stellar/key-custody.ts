@@ -137,3 +137,52 @@ export function assertSponsorNotPayoutSigner(
     throw new Error("STELLAR_SPONSOR_SECRET did not derive a valid public key");
   }
 }
+
+/**
+ * Environment variables naming a public key that signs for the payout account
+ * or the cold reserve. With the payout seeds this deployment holds, these are
+ * every key that moves Centient's money.
+ */
+export const MONEY_SIGNER_PUBLIC_ENV_VARS = [
+  "STELLAR_PLATFORM_ACCOUNT",
+  "STELLAR_OPS_SIGNER_PUBLIC",
+  "STELLAR_POLICY_SIGNER_PUBLIC",
+  "STELLAR_COLD_RESERVE_ACCOUNT",
+  "STELLAR_COLD_OPS_SIGNER_PUBLIC",
+  "STELLAR_COLD_POLICY_SIGNER_PUBLIC",
+] as const;
+
+/** The partner-facing signing keys (#245): SEP-10 challenges and SEP-7 request URIs. */
+export const PARTNER_SIGNING_SECRET_ENV_VARS = ["SEP10_SIGNING_SECRET", "SEP7_SIGNING_SECRET", "ESCROW_UPKEEP_SECRET"] as const;
+
+/**
+ * Refuse a SEP-10 or SEP-7 signing key, or the escrow upkeep key (#263, which
+ * only pays fees for TTL extensions and `execute_release`), that is also a
+ * payout or reserve signer
+ * (SOW §3.6). Those keys sign challenges and request URIs on a public endpoint,
+ * all day; a payout key must never be the one doing it. Called at startup
+ * (instrumentation.ts), so a deployment configured this way doesn't come up,
+ * and again wherever the keys are loaded.
+ */
+export function assertPartnerKeysNotPayoutSigners(env: CustodyEnvironment = process.env): void {
+  const money = new Map<string, string>();
+  for (const name of MONEY_SIGNER_PUBLIC_ENV_VARS) {
+    const key = env[name]?.trim();
+    if (key) money.set(key, name);
+  }
+  for (const name of [...PAYOUT_SIGNER_SECRET_ENV_VARS, "STELLAR_COLD_RESERVE_SECRET"] as const) {
+    const secret = env[name]?.trim();
+    if (secret) money.set(publicKeyOf(secret, name), name);
+  }
+
+  for (const name of PARTNER_SIGNING_SECRET_ENV_VARS) {
+    const secret = env[name]?.trim();
+    if (!secret) continue;
+    const signer = money.get(publicKeyOf(secret, name));
+    if (signer) {
+      throw new Error(
+        `${name} is the same key as ${signer}, which signs for Centient's money. The partner sign-in, request-signing and escrow upkeep keys must be their own keys, never a payout or reserve signer (SOW §3.6). Generate a fresh key for ${name}.`,
+      );
+    }
+  }
+}

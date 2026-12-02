@@ -18,6 +18,14 @@ import { assertLedgerAgrees, type LedgerPayout } from "./cosigner-ledger";
 import { verifyCoSignRequest, type NonceStore } from "./cosigner-transport";
 import { assertEnvelopeMatchesRequest } from "./cosigner-verify";
 import type { PayoutCoSignRequest, PayoutReference } from "./payout-envelope";
+import {
+  assertWithinReleasedTranches,
+  decideEscrowCall,
+  EscrowRefusal,
+  parseEscrowRequest,
+  type CoSignerEscrow,
+  type EscrowCoSignRequest,
+} from "./cosigner-escrow";
 
 /** The ledger port, so the handler never holds a database client of its own. */
 export interface CoSignerLedger {
@@ -34,6 +42,8 @@ export interface CoSignerDeps {
   /** This service's own cap, configured separately from the payout service's. */
   capUnits: bigint;
   ledger: CoSignerLedger;
+  /** RPC and partner-campaign reads for escrow calls and the released-tranche rule (#253). */
+  escrow: CoSignerEscrow;
   now?: () => Date;
 }
 
@@ -72,7 +82,7 @@ function commitmentKey(reference: PayoutReference): string {
  * documented to run as, and the payout service holds the primary cap regardless.
  */
 class SignedCommitments {
-  private readonly entries: { at: number; key: string; units: bigint }[] = [];
+  private readonly entries: { at: number; key: string; units: bigint; campaign?: string }[] = [];
 
   /** Drop anything whose envelope can no longer settle. Entries are pushed in time order. */
   private expire(now: number): void {
@@ -94,11 +104,20 @@ class SignedCommitments {
     );
   }
 
+  /** In flight for one escrow-funded campaign (#253), the payout being decided excluded. */
+  outstandingFor(now: number, campaign: string, excluding?: string): bigint {
+    this.expire(now);
+    return this.entries.reduce(
+      (sum, entry) => (entry.campaign === campaign && entry.key !== excluding ? sum + entry.units : sum),
+      0n,
+    );
+  }
+
   /** Commit a payout's amount once. A payout already committed in the window is left alone. */
-  record(now: number, key: string, units: bigint): void {
+  record(now: number, key: string, units: bigint, campaign?: string): void {
     this.expire(now);
     if (this.entries.some((entry) => entry.key === key)) return;
-    this.entries.push({ at: now, key, units });
+    this.entries.push({ at: now, key, units, campaign });
   }
 }
 
@@ -124,9 +143,10 @@ function startOfDay(at: Date): Date {
  * throws on anything that is not an exact integer — a float, an empty string, or
  * a number that lost precision on the way here is rejected rather than rounded.
  */
-function parseRequest(raw: string): PayoutCoSignRequest {
+function parseRequest(raw: string): PayoutCoSignRequest | EscrowCoSignRequest {
   const parsed = JSON.parse(raw) as Record<string, unknown>;
   const { stage, xdr, destination, amountUnits, reference } = parsed;
+  if (stage === "escrow") return parseEscrowRequest(parsed);
 
   if (stage !== "payment" && stage !== "fee_bump") {
     throw new Error(`unknown signing stage "${String(stage)}"`);
@@ -190,12 +210,14 @@ export async function handleCoSignRequest(
     return fail(503, (err as Error).message);
   }
 
-  let request: PayoutCoSignRequest;
+  let parsed: PayoutCoSignRequest | EscrowCoSignRequest;
   try {
-    request = parseRequest(rawBody);
+    parsed = parseRequest(rawBody);
   } catch (err) {
     return fail(400, (err as Error).message);
   }
+  if (parsed.stage === "escrow") return handleEscrowCall(deps, parsed);
+  const request = parsed;
 
   try {
     // The envelope check needs no ledger and no lock: it establishes only that
@@ -214,6 +236,22 @@ export async function handleCoSignRequest(
 
       const now = (deps.now ?? (() => new Date()))();
       const key = commitmentKey(request.reference);
+
+      // #253: a payout from an escrow-funded campaign stays within the
+      // tranches the contract has released.
+      let escrowCampaign: string | undefined;
+      try {
+        const link = await assertWithinReleasedTranches(
+          request.reference,
+          request.amountUnits,
+          (campaign) => committed.outstandingFor(now.getTime(), campaign, key),
+          deps.escrow,
+        );
+        escrowCampaign = link?.escrowCampaign;
+      } catch (err) {
+        if (err instanceof EscrowRefusal) return fail(err.status, err.message, err.code);
+        throw err;
+      }
       const broadcast = await deps.ledger.broadcastVolumeSince(startOfDay(now));
       const outstanding = committed.outstanding(now.getTime(), key);
       const spent = broadcast + outstanding;
@@ -228,7 +266,7 @@ export async function handleCoSignRequest(
       }
 
       const signature = deps.policy.sign(transaction.hash()).toString("base64");
-      committed.record(now.getTime(), key, request.amountUnits);
+      committed.record(now.getTime(), key, request.amountUnits, escrowCampaign);
       return {
         status: 200,
         body: { publicKey: deps.policy.publicKey(), signature },
@@ -237,4 +275,25 @@ export async function handleCoSignRequest(
   } catch (err) {
     return fail(409, (err as Error).message);
   }
+}
+
+/**
+ * Decide and sign one escrow admin call (#253 queue_release, #255 refund).
+ * Serialised with payouts, so a refund and a tranche can't be decided against
+ * the same stale read.
+ */
+async function handleEscrowCall(deps: CoSignerDeps, request: EscrowCoSignRequest): Promise<CoSignerResponse> {
+  const { lock } = serialiserFor(deps);
+  return lock.runExclusive(async () => {
+    try {
+      const tx = await decideEscrowCall(request, deps.escrow);
+      return {
+        status: 200,
+        body: { publicKey: deps.policy.publicKey(), signature: deps.policy.sign(tx.hash()).toString("base64") },
+      };
+    } catch (err) {
+      if (err instanceof EscrowRefusal) return fail(err.status, err.message, err.code);
+      return fail(409, (err as Error).message);
+    }
+  });
 }

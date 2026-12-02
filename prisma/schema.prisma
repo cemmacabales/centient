@@ -57,6 +57,10 @@ model User {
   inviteCode           String?  @unique
   invitedById          String?
   invitedBy            User?    @relation("Invites", fields: [invitedById], references: [id], onDelete: SetNull)
+  // The task last served to this contributor (#260, ADR-0013). Served and not
+  // answered for 24 h makes it "unfinished" for the one-time reminder.
+  lastServedTaskId     String?
+  lastServedAt         DateTime?
   invitees             User[]   @relation("Invites")
 
   submissions   Submission[]
@@ -74,6 +78,8 @@ model User {
   weeklyResults WeeklyResult[]
   inviteRewardAsInvitee InviteReward? @relation("InviteRewardInvitee")
   inviteRewardsAsInviter InviteReward[] @relation("InviteRewardInviter")
+  contactEmail  ContactEmail?
+  emailSends    EmailSend[]
 
   @@map("users")
 }
@@ -216,6 +222,8 @@ model Campaign {
   uploadJobs UploadJob[]
   balance    CampaignBalance?
   balanceLedger BalanceLedger[]
+  // #251: the partner campaign whose released tranches fund this one, if any.
+  partnerCampaign PartnerCampaign?
 
   @@index([adminUserId])
   @@map("campaigns")
@@ -318,6 +326,10 @@ model WalletNonce {
   action            String   @default("link-payout-address")
   // Bound at issue for sign-in challenges; the link flow leaves it null.
   networkPassphrase String?
+  // #245: the SEP-10 challenge transaction itself, so a live one is handed out
+  // again instead of being replaced (a public request can't void a partner's
+  // pending signature). Null for the other flows.
+  payload           String?
   issuedAt          DateTime @default(now())
   expiresAt         DateTime
   createdAt         DateTime @default(now())
@@ -738,4 +750,163 @@ model InviteReward {
 
   @@index([inviterId])
   @@map("invite_rewards")
+}
+
+// Contributor email notices (#248, D3). Separate from User.email, which is the
+// legacy email/password login: adding a notice address never changes how anyone
+// signs in. The address is server-side only and never reaches PostHog, logs or a
+// URL (#165). Notices go only to a verified `address`; every notice type is off
+// until the contributor turns it on.
+model ContactEmail {
+  id                 String    @id @default(uuid())
+  userId             String    @unique
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The verified address notices go to; null until the first verification.
+  address            String?
+  verifiedAt         DateTime?
+  // An address waiting on its link. Verifying it replaces `address`.
+  pendingAddress     String?
+  // SHA-256 of the single-use verification token; the raw token is only in the email.
+  verifyTokenHash    String?   @unique
+  verifyTokenExpires DateTime?
+  // One-click unsubscribe capability for the verified address. Each address has
+  // its own: mail to an old or pending address can't touch the verified one.
+  unsubscribeToken   String    @unique
+  // The pending address's token, carried by its verification email. Verifying
+  // promotes it; unsubscribing with it drops the pending address.
+  pendingUnsubscribeToken String? @unique
+  unsubscribedAt     DateTime?
+  notifyNewWork      Boolean   @default(false)
+  notifyReminders    Boolean   @default(false)
+  promptDismissedAt  DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@map("contact_emails")
+}
+
+// The email send queue and send log (#260, ADR-0013). One row per (person, kind,
+// event): `dedupeKey` = "<userId>:<kind>:<eventKey>" is unique, so an event fired
+// twice makes one row and one send. Rows are never deleted; they are the evidence
+// for "0 duplicate sends". No address is stored here: it is read at send time.
+model EmailSend {
+  id         String    @id @default(uuid())
+  // Null only for "customer_verification": an admin's customer email on the
+  // same Resend key, logged so it counts toward the day.
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // "verification" | "funded_work" | "task_reminder" | "customer_verification"
+  kind       String
+  eventKey   String
+  dedupeKey  String    @unique
+  // "queued" | "sending" | "sent" | "skipped" | "failed" | "unknown" (cut off mid-send)
+  status     String    @default("queued")
+  // Why: "capped", "unsubscribed", "preference_off", "no_address", "task_done", "stranded"
+  reason     String?
+  // Not sent before this instant (quiet hours, retry backoff).
+  notBefore  DateTime  @default(now())
+  attempts   Int       @default(0)
+  // Stamped at the claim, cleared if the provider refuses: counts toward the day.
+  sentAt     DateTime?
+  // Small, non-personal message inputs (campaign id, task id, counts).
+  payload    Json?
+  lastError  String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([status, notBefore])
+  @@index([sentAt])
+  @@index([userId, kind, sentAt])
+  @@map("email_sends")
+}
+
+// ── Campaign escrow index (#252) ───────────────────────────────────────────────
+// The escrow contract's events, read from Stellar RPC `getEvents`, each recorded
+// exactly once: `id` is the RPC event ID, so the database refuses a second row
+// for the same event and a replayed range credits nothing.
+model EscrowEvent {
+  // RPC event ID: "<paging token>-<index>", unique across the network.
+  id             String   @id
+  contractId     String
+  ledger         Int
+  ledgerClosedAt DateTime
+  txHash         String
+  // "funded" | "release_queued" | "released" | "refunded" | "reclaimed" | "anchored"
+  kind           String
+  // The escrow campaign key (the contract's campaign id).
+  campaign       String
+  // USDC units the event moved or queued; null for anchored.
+  amount         BigInt?
+  // The decoded event data, amounts as strings.
+  data           Json
+  createdAt      DateTime @default(now())
+
+  @@index([contractId, campaign])
+  @@index([contractId, ledger])
+  @@map("escrow_events")
+}
+
+// Per-campaign totals, credited only by an event's first insert.
+model EscrowCampaignCredit {
+  contractId String
+  campaign   String
+  funder     String?
+  funded     BigInt   @default(0)
+  queued     BigInt   @default(0)
+  released   BigInt   @default(0)
+  returned   BigInt   @default(0)
+  closed     Boolean  @default(false)
+  events     Int      @default(0)
+  lastLedger Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@id([contractId, campaign])
+  @@map("escrow_campaign_credits")
+}
+
+// Where the indexer is, per contract. Written in the same transaction as the
+// events it read, so a restart resumes with no gap and no duplicate.
+model EscrowIndexCursor {
+  contractId   String    @id
+  // RPC paging cursor after the last page read; null before the first page.
+  cursor       String?
+  // The ledger the next read starts at when there is no cursor yet.
+  startLedger  Int
+  // The newest ledger RPC had reached at the last read, and how far behind it we are.
+  latestLedger Int       @default(0)
+  lagLedgers   Int       @default(0)
+  lastRunAt    DateTime?
+  // Set when the cursor fell outside RPC's retention window: the index has a
+  // gap and the worker stops until someone rebuilds it.
+  gapDetected  Boolean   @default(false)
+  lastError    String?
+  updatedAt    DateTime  @updatedAt
+
+  @@map("escrow_index_cursors")
+}
+
+// ── Partner campaigns (#251, ADR-0014) ─────────────────────────────────────────
+// A campaign a partner creates behind its SEP-10 session. Its `id` is the
+// escrow campaign key: the partner funds it into the escrow under this id, and
+// every amount shown for it is read from the contract, never stored here.
+// It becomes a task campaign's budget only through released tranches (#253):
+// an admin links it to a `Campaign`, and each tranche the escrow releases is
+// what credits that campaign's balance.
+model PartnerCampaign {
+  id              String    @id @default(uuid())
+  // The SEP-10-verified G… account that created it and funds it.
+  partnerAccount  String
+  // The escrow contract it lives in (ESCROW_CONTRACT_ID when created).
+  contractId      String
+  name            String
+  // What the partner means to fund, and the largest tranche it allows.
+  budgetUnits     BigInt
+  trancheCapUnits BigInt
+  campaignId      String?   @unique
+  campaign        Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([partnerAccount, createdAt])
+  @@map("partner_campaigns")
 }
