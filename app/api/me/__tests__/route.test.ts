@@ -53,6 +53,35 @@ describe("GET /api/me", () => {
     expect(body.isBanned).toBe(false);
   });
 
+  it("reports the welcome survey as pending only after onboarding and until answered (#302)", async () => {
+    const user = await createUser();
+    const token = await signLabelerJWT(user.id);
+    expect((await (await GET(makeReq(token))).json()).welcomeSurveyPending).toBe(false);
+
+    await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
+    expect((await (await GET(makeReq(token))).json()).welcomeSurveyPending).toBe(true);
+
+    await prisma.user.update({ where: { id: user.id }, data: { welcomeSurveyAt: new Date() } });
+    expect((await (await GET(makeReq(token))).json()).welcomeSurveyPending).toBe(false);
+  });
+
+  it("reports the review as pending only after an answered survey and until reviewed", async () => {
+    const user = await createUser();
+    const token = await signLabelerJWT(user.id);
+    const pending = async () => (await (await GET(makeReq(token))).json()).reviewPending;
+    expect(await pending()).toBe(false);
+
+    // A skipped survey doesn't open the review.
+    await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true, welcomeSurveyAt: new Date() } });
+    expect(await pending()).toBe(false);
+
+    await prisma.user.update({ where: { id: user.id }, data: { surveyName: "Ana Reyes" } });
+    expect(await pending()).toBe(true);
+
+    await prisma.user.update({ where: { id: user.id }, data: { reviewAt: new Date() } });
+    expect(await pending()).toBe(false);
+  });
+
   it("returns the linked wallet when the account has one", async () => {
     const user = await createUser({ walletAddress: "0x1111111111111111111111111111111111111111" });
     const token = await signLabelerJWT(user.id);

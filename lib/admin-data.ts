@@ -346,6 +346,10 @@ export interface UserProfile {
   gender: string | null;
   ageRange: string | null;
   onboardingCompleted: boolean;
+  /** #302: the welcome survey, or null while it is still pending. A skip has a null name. */
+  welcomeSurvey: WelcomeSurveyAnswers | null;
+  /** The welcome review, or null while still pending. A skip has a null rating. */
+  welcomeReview: WelcomeReview | null;
   payoutTotals: {
     pending: number;
     sent: number;
@@ -371,6 +375,44 @@ export interface UserProfile {
     maxDuplicateCount: number;
     mostCommonReason: string | null;
   };
+}
+
+export interface WelcomeSurveyAnswers {
+  name: string | null;
+  referredBy: string | null;
+  firstTimeStellar: boolean | null;
+  firstTimeBlockchain: boolean | null;
+  answeredAt: Date;
+}
+
+export interface WelcomeReview {
+  rating: number | null;
+  text: string | null;
+  answeredAt: Date;
+  /** A synthetic test review; left out of review counts. */
+  synthetic: boolean;
+}
+
+export interface ReviewSummary {
+  count: number;
+  skipped: number;
+  average: number | null;
+  /** Reviews per star, index 0 = 1 star. */
+  byRating: [number, number, number, number, number];
+}
+
+/** Welcome review figures. Synthetic test reviews are never counted. */
+export async function getReviewSummary(): Promise<ReviewSummary> {
+  const real = { reviewAt: { not: null }, reviewSynthetic: false };
+  const [grouped, skipped] = await Promise.all([
+    prisma.user.groupBy({ by: ["reviewRating"], where: { ...real, reviewRating: { not: null } }, _count: { _all: true } }),
+    prisma.user.count({ where: { ...real, reviewRating: null } }),
+  ]);
+  const byRating: ReviewSummary["byRating"] = [0, 0, 0, 0, 0];
+  for (const row of grouped) if (row.reviewRating) byRating[row.reviewRating - 1] = row._count._all;
+  const count = byRating.reduce((a, b) => a + b, 0);
+  const sum = byRating.reduce((a, n, i) => a + n * (i + 1), 0);
+  return { count, skipped, average: count ? Math.round((sum / count) * 10) / 10 : null, byRating };
 }
 
 export async function getUserProfile(walletAddress: string): Promise<UserProfile | null> {
@@ -423,6 +465,18 @@ export async function getUserProfile(walletAddress: string): Promise<UserProfile
     gender: u.gender,
     ageRange: u.ageRange,
     onboardingCompleted: u.onboardingCompleted,
+    welcomeSurvey: u.welcomeSurveyAt
+      ? {
+          name: u.surveyName,
+          referredBy: u.referredBy,
+          firstTimeStellar: u.firstTimeStellar,
+          firstTimeBlockchain: u.firstTimeBlockchain,
+          answeredAt: u.welcomeSurveyAt,
+        }
+      : null,
+    welcomeReview: u.reviewAt
+      ? { rating: u.reviewRating, text: u.reviewText, answeredAt: u.reviewAt, synthetic: u.reviewSynthetic }
+      : null,
     payoutTotals,
     recentSubmissions: recent.map((s) => ({
       id: s.id,

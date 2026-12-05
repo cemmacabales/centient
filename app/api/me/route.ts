@@ -30,6 +30,10 @@ export async function GET(req: NextRequest) {
     rewardSymbol: REWARD_TOKEN_SYMBOL,
     submissionCount: user.submissionCount,
     onboardingCompleted: user.onboardingCompleted,
+    // #302: asked once, after onboarding, until answered.
+    welcomeSurveyPending: user.onboardingCompleted && !user.welcomeSurveyAt,
+    // Asked once, right after an answered (not skipped) welcome survey.
+    reviewPending: Boolean(user.welcomeSurveyAt && user.surveyName && !user.reviewAt),
     isBanned: user.isBanned,
     isCooldown: cooldown,
     isPermanentlyBanned: permanent,

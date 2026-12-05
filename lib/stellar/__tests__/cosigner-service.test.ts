@@ -4,6 +4,7 @@ import { handleCoSignRequest, type CoSignerDeps } from "../cosigner-service";
 import { signCoSignRequest, type NonceStore } from "../cosigner-transport";
 import { buildPayoutPayment, signAsPlatform } from "../payout-envelope";
 import type { LedgerPayout } from "../cosigner-ledger";
+import type { CoSignerEscrow } from "../cosigner-escrow";
 import { checkPayoutCap } from "@/lib/payout-cap";
 
 const policy = Keypair.random();
@@ -56,9 +57,21 @@ function deps(overrides: Partial<CoSignerDeps> = {}): CoSignerDeps {
       readPayout: async () => ledgerRow(),
       broadcastVolumeSince: async () => 0n,
     },
+    escrow: NO_ESCROW,
     ...overrides,
   };
 }
+
+/** No escrow-funded campaign anywhere: the released-tranche rule never applies. */
+const NO_ESCROW: CoSignerEscrow = {
+  contractId: null,
+  readAdmin: async () => {
+    throw new Error("unused");
+  },
+  readCampaign: async () => null,
+  recordedFunder: async () => null,
+  linkForPayout: async () => null,
+};
 
 /** A platform-signed envelope plus the signed HTTP request that presents it. */
 function signedRequest(

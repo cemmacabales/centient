@@ -28,6 +28,14 @@
     "test:payments": "vitest run --config vitest.payments.config.ts",
     "contracts:test": "cd contracts && cargo test --workspace --locked",
     "contracts:build": "cd contracts && stellar contract build --locked",
+    "contracts:bindings": "scripts/escrow/bindings.sh",
+    "escrow:deploy": "scripts/escrow/deploy.sh",
+    "escrow:fund-test": "tsx scripts/escrow-fund-test.ts",
+    "escrow:auth-paths": "tsx scripts/escrow/auth-paths.ts",
+    "escrow:index-run": "tsx scripts/escrow/index-run.ts",
+    "partner:sep10-check": "tsx scripts/partner/sep10-check.ts",
+    "partner:dashboard-check": "tsx scripts/partner/dashboard-check.ts",
+    "partner:funding-check": "tsx scripts/partner/funding-check.ts",
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
@@ -42,7 +50,10 @@
     "qa:recipients:provision": "tsx scripts/qa-provision-recipients.ts",
     "qa:recipients:sponsor": "tsx scripts/qa-sponsor-recipient.ts",
     "walletconnect:verify": "tsx scripts/walletconnect-verify.ts",
-    "lint": "eslint app components lib services scripts"
+    "lint": "eslint app components lib services scripts",
+    "escrow:upkeep": "tsx scripts/escrow/upkeep-run.ts",
+    "escrow:admin": "tsx scripts/escrow/admin.ts",
+    "reviews:mark-synthetic": "tsx scripts/reviews-mark-synthetic.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

@@ -79,14 +79,12 @@ stellar contract deploy --wasm target/wasm32v1-none/release/centient_smoke.wasm 
 stellar contract invoke --id <CONTRACT_ID> --source-account deployer --network testnet -- ping
 ```
 
-For the escrow, upload the wasm and deploy it with its constructor arguments
-(see `docs/escrow-runbook.md` for the exact command and the live IDs):
+For the escrow, use the script. It builds, uploads, deploys with the payout
+account and the USDC SAC, then verifies the result (`docs/escrow-runbook.md`
+has the details and the live IDs):
 
 ```bash
-stellar contract upload --wasm target/wasm32v1-none/release/centient_escrow.wasm \
-  --source-account deployer --network testnet
-stellar contract deploy --wasm-hash <WASM_HASH> --source-account deployer --network testnet \
-  -- --admin <PAYOUT_ACCOUNT> --token <USDC_SAC> --payout <PAYOUT_ACCOUNT>
+ESCROW_ADMIN=<PAYOUT_ACCOUNT> npm run escrow:deploy
 ```
 
 A deployer key made this way is for testnet only and lives in the CLI's own key
@@ -94,6 +92,18 @@ store. Never use a payout signer (platform, ops, policy, cold reserve) as a
 deployer or as a SEP-10/SEP-7 key.
 
 ## Talking to the chain from the app
+
+The escrow's TypeScript client is generated from the wasm into
+`lib/stellar/escrow/client.generated.ts`. Regenerate it in the same PR as any
+contract change (CI doesn't have stellar-cli, so this is a local step):
+
+```bash
+npm run contracts:bindings            # write it
+scripts/escrow/bindings.sh --check    # fail if it's stale
+```
+
+App code calls the escrow only through `lib/stellar/escrow`, which binds
+`ESCROW_CONTRACT_ID` and runs writes as simulate → sign → send → poll.
 
 Server code reads Soroban state through `lib/stellar/rpc.ts`, which settles the
 RPC URL (`STELLAR_RPC_URL`), the per-call timeout (`STELLAR_RPC_TIMEOUT_MS`) and

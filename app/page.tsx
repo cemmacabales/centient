@@ -14,6 +14,8 @@ import WalletClaim from "@/components/WalletClaim";
 import PayoutSetup from "@/components/PayoutSetup";
 import Toast, { type ToastKind, type ToastMessage } from "@/components/Toast";
 import OnboardingScreen from "@/components/OnboardingScreen";
+import WelcomeSurvey from "@/components/WelcomeSurvey";
+import WelcomeReview from "@/components/WelcomeReview";
 import DisputeForm from "@/components/DisputeForm";
 import { identify, track } from "@/lib/analytics";
 import { REWARD_AMOUNT, REWARD_TOKEN_SYMBOL } from "@/lib/constants";
@@ -138,6 +140,9 @@ export default function Home() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [onboardingCompleted, setOnboardingCompleted] = useState(false);
+  /** #302: the one-time welcome survey, over home and the task screen until answered. */
+  const [welcomeSurveyPending, setWelcomeSurveyPending] = useState(false);
+  const [reviewPending, setReviewPending] = useState(false);
   const [unbannedAt, setUnbannedAt] = useState<string | null>(null);
   const [cooldownRemaining, setCooldownRemaining] = useState<string>("");
   const [bannedReason, setBannedReason] = useState<string | null>(null);
@@ -189,6 +194,8 @@ export default function Home() {
     setSubmissionCount(data.submissionCount ?? 0);
     setTotalEarned(data.totalEarned ?? "0");
     setOnboardingCompleted(data.onboardingCompleted ?? false);
+    setWelcomeSurveyPending(data.welcomeSurveyPending === true);
+    setReviewPending(data.reviewPending === true);
     setUnbannedAt(data.unbannedAt ?? null);
     setBannedReason(data.bannedReason ?? null);
     setDemographics({
@@ -449,7 +456,9 @@ export default function Home() {
     setOnboardingCompleted(true);
     setScreen("landing");
     track("onboarding_completed");
-  }, []);
+    // #302: the welcome survey follows onboarding; /api/me says whether it's due.
+    fetchUserData().catch(() => {});
+  }, [fetchUserData]);
 
   /**
    * Submits a ranking. Outcomes that leave the task move to their screen; a
@@ -977,9 +986,30 @@ export default function Home() {
     );
   }
 
+  const surveyScreens: Screen[] = ["landing", "task", "task_loading", "progress"];
+  const showWelcomeSurvey = welcomeSurveyPending && surveyScreens.includes(screen);
+  const showWelcomeReview = !showWelcomeSurvey && reviewPending && surveyScreens.includes(screen);
+
   return (
     <>
       {body}
+      {showWelcomeSurvey && (
+        <WelcomeSurvey
+          onDone={(skipped) => {
+            setWelcomeSurveyPending(false);
+            // The review follows an answered survey straight away; a skip ends it.
+            if (!skipped) setReviewPending(true);
+            track(skipped ? "welcome_survey_skipped" : "welcome_survey_completed");
+          }}
+        />
+      )}
+      {showWelcomeReview && (
+        <WelcomeReview
+          // No analytics event: review figures come from the database, where the
+          // synthetic test reviews are flagged and left out.
+          onDone={() => setReviewPending(false)}
+        />
+      )}
       <Toast toast={toast} onDismiss={dismissToast} />
     </>
   );

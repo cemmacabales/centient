@@ -72,6 +72,11 @@ export interface PayoutCoSigner {
   signPayout(request: PayoutCoSignRequest): Promise<PayoutCoSignature>;
 }
 
+/** The same co-signer, asked to sign one of the payout account's escrow calls (#253, #255). */
+export interface EscrowCoSigner {
+  signEscrow(request: import("./cosigner-escrow").EscrowCoSignRequest): Promise<PayoutCoSignature>;
+}
+
 /**
  * Build the unsigned USDC payment for one payout from the multisig hot account.
  * Amount and destination are asserted here so a bad payout is rejected before an

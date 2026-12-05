@@ -34,6 +34,20 @@ model User {
   gender               String?
   ageRange             String?
   onboardingCompleted  Boolean  @default(false)
+  // Welcome survey (#302): asked once after onboarding. Private to admins and
+  // never shown on the weekly board; surveyName is not the board displayName.
+  surveyName           String?
+  referredBy           String?
+  firstTimeStellar     Boolean?
+  firstTimeBlockchain  Boolean?
+  welcomeSurveyAt      DateTime?
+  // Welcome review: the step after an answered welcome survey. Asked once;
+  // reviewAt with no rating is a skip. reviewSynthetic marks reviews written by
+  // automated test accounts, kept out of review counts and averages.
+  reviewRating         Int?
+  reviewText           String?
+  reviewAt             DateTime?
+  reviewSynthetic      Boolean  @default(false)
   lastSubmissionAt     DateTime?
   // XP loop (#201, ADR-0010). XP is never money. lastGoalDay is a Manila day key.
   xp                   Int      @default(0)
@@ -222,6 +236,8 @@ model Campaign {
   uploadJobs UploadJob[]
   balance    CampaignBalance?
   balanceLedger BalanceLedger[]
+  // #251: the partner campaign whose released tranches fund this one, if any.
+  partnerCampaign PartnerCampaign?
 
   @@index([adminUserId])
   @@map("campaigns")
@@ -324,6 +340,10 @@ model WalletNonce {
   action            String   @default("link-payout-address")
   // Bound at issue for sign-in challenges; the link flow leaves it null.
   networkPassphrase String?
+  // #245: the SEP-10 challenge transaction itself, so a live one is handed out
+  // again instead of being replaced (a public request can't void a partner's
+  // pending signature). Null for the other flows.
+  payload           String?
   issuedAt          DateTime @default(now())
   expiresAt         DateTime
   createdAt         DateTime @default(now())
@@ -812,4 +832,95 @@ model EmailSend {
   @@index([sentAt])
   @@index([userId, kind, sentAt])
   @@map("email_sends")
+}
+
+// ── Campaign escrow index (#252) ───────────────────────────────────────────────
+// The escrow contract's events, read from Stellar RPC `getEvents`, each recorded
+// exactly once: `id` is the RPC event ID, so the database refuses a second row
+// for the same event and a replayed range credits nothing.
+model EscrowEvent {
+  // RPC event ID: "<paging token>-<index>", unique across the network.
+  id             String   @id
+  contractId     String
+  ledger         Int
+  ledgerClosedAt DateTime
+  txHash         String
+  // "funded" | "release_queued" | "released" | "refunded" | "reclaimed" | "anchored"
+  kind           String
+  // The escrow campaign key (the contract's campaign id).
+  campaign       String
+  // USDC units the event moved or queued; null for anchored.
+  amount         BigInt?
+  // The decoded event data, amounts as strings.
+  data           Json
+  createdAt      DateTime @default(now())
+
+  @@index([contractId, campaign])
+  @@index([contractId, ledger])
+  @@map("escrow_events")
+}
+
+// Per-campaign totals, credited only by an event's first insert.
+model EscrowCampaignCredit {
+  contractId String
+  campaign   String
+  funder     String?
+  funded     BigInt   @default(0)
+  queued     BigInt   @default(0)
+  released   BigInt   @default(0)
+  returned   BigInt   @default(0)
+  closed     Boolean  @default(false)
+  events     Int      @default(0)
+  lastLedger Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@id([contractId, campaign])
+  @@map("escrow_campaign_credits")
+}
+
+// Where the indexer is, per contract. Written in the same transaction as the
+// events it read, so a restart resumes with no gap and no duplicate.
+model EscrowIndexCursor {
+  contractId   String    @id
+  // RPC paging cursor after the last page read; null before the first page.
+  cursor       String?
+  // The ledger the next read starts at when there is no cursor yet.
+  startLedger  Int
+  // The newest ledger RPC had reached at the last read, and how far behind it we are.
+  latestLedger Int       @default(0)
+  lagLedgers   Int       @default(0)
+  lastRunAt    DateTime?
+  // Set when the cursor fell outside RPC's retention window: the index has a
+  // gap and the worker stops until someone rebuilds it.
+  gapDetected  Boolean   @default(false)
+  lastError    String?
+  updatedAt    DateTime  @updatedAt
+
+  @@map("escrow_index_cursors")
+}
+
+// ── Partner campaigns (#251, ADR-0014) ─────────────────────────────────────────
+// A campaign a partner creates behind its SEP-10 session. Its `id` is the
+// escrow campaign key: the partner funds it into the escrow under this id, and
+// every amount shown for it is read from the contract, never stored here.
+// It becomes a task campaign's budget only through released tranches (#253):
+// an admin links it to a `Campaign`, and each tranche the escrow releases is
+// what credits that campaign's balance.
+model PartnerCampaign {
+  id              String    @id @default(uuid())
+  // The SEP-10-verified G… account that created it and funds it.
+  partnerAccount  String
+  // The escrow contract it lives in (ESCROW_CONTRACT_ID when created).
+  contractId      String
+  name            String
+  // What the partner means to fund, and the largest tranche it allows.
+  budgetUnits     BigInt
+  trancheCapUnits BigInt
+  campaignId      String?   @unique
+  campaign        Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([partnerAccount, createdAt])
+  @@map("partner_campaigns")
 }

@@ -72,6 +72,27 @@ indexer, and **extends the TTL** of the entries it touched to about 30 days
 once they fall under about 15. #263 runs the scheduled upkeep for quiet
 campaigns.
 
+### Partner campaigns (#251)
+
+A partner campaign is **its own row** (`partner_campaigns`), created behind the
+partner's SEP-10 session. Its id **is the escrow campaign key**: the partner
+funds the escrow under that id, and every amount the dashboard shows (escrowed,
+queued with its earliest release time, released) is read from the contract
+through Stellar RPC on each load, never stored by Centient. The row holds only
+the partner's account, a name, and the budget and tranche cap it intends.
+
+It is **not** a `Campaign` (the task campaign an admin uploads), and it doesn't
+touch `CampaignBalance`, the admin balance entry. The link runs one way,
+through released money: an admin attaches the partner campaign to a task
+campaign (`partner_campaigns.campaignId`), and only a tranche the escrow has
+released credits that campaign's balance (#253). So escrowed money never shows
+up as spendable budget, and the budget a partner typed is a plan, not a balance.
+
+`reclaim` from the dashboard is built by the server with the partner as the
+transaction source, signed in Varial, and submitted by the server only if it
+is exactly that campaign's `reclaim`, from and signed by the signed-in partner.
+No Centient key signs it.
+
 ### Key custody
 
 | Key | Held by | What it can do in the escrow |

@@ -399,6 +399,16 @@ async function buildCoSignSubmit(
 const payoutSeqMutex = new Mutex();
 
 /**
+ * Run `work` holding the payout account's sequence lock. The escrow admin
+ * calls (#253 queue_release, #255 refund) are sourced by the payout account
+ * too, so they take the same lock as payouts rather than race them for a
+ * sequence number.
+ */
+export function withPayoutSequence<T>(work: () => Promise<T>): Promise<T> {
+  return payoutSeqMutex.runExclusive(work);
+}
+
+/**
  * Settle one payout as a two-signature, fee-bumped USDC payment. Returns the
  * submitted transaction hash.
  *

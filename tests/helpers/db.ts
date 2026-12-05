@@ -33,6 +33,10 @@ export async function truncateAll(): Promise<void> {
   };
 
   // #260: customer_verification rows have no user, so the cascade misses them.
+  await tryDelete(() => prisma.escrowEvent.deleteMany());
+  await tryDelete(() => prisma.escrowCampaignCredit.deleteMany());
+  await tryDelete(() => prisma.escrowIndexCursor.deleteMany());
+  await tryDelete(() => prisma.partnerCampaign.deleteMany());
   await tryDelete(() => prisma.emailSend.deleteMany());
   await tryDelete(() => prisma.xpEvent.deleteMany());
   await tryDelete(() => prisma.inviteReward.deleteMany());

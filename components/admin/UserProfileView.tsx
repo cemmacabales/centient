@@ -32,6 +32,19 @@ export interface UserProfileProps {
   gender: string | null;
   ageRange: string | null;
   onboardingCompleted: boolean;
+  welcomeSurvey?: {
+    name: string | null;
+    referredBy: string | null;
+    firstTimeStellar: boolean | null;
+    firstTimeBlockchain: boolean | null;
+    answeredAt: string;
+  } | null;
+  welcomeReview?: {
+    rating: number | null;
+    text: string | null;
+    answeredAt: string;
+    synthetic: boolean;
+  } | null;
   payoutTotals: {
     pending: number;
     sent: number;
@@ -59,6 +72,10 @@ export interface UserProfileProps {
     maxDuplicateCount: number;
     mostCommonReason: string | null;
   };
+}
+
+function yesNo(v: boolean | null): string | null {
+  return v === null ? null : v ? "Yes" : "No";
 }
 
 export default function UserProfileView({ profile }: { profile: UserProfileProps }) {
@@ -144,6 +161,43 @@ export default function UserProfileView({ profile }: { profile: UserProfileProps
               ["Joined", new Date(profile.createdAt).toLocaleString("en-US")],
             ]}
           />
+        </Panel>
+        <Panel title="Welcome survey">
+          {profile.welcomeSurvey && profile.welcomeSurvey.name === null ? (
+            <p className="font-body text-sm text-on-surface-variant">
+              Skipped on {new Date(profile.welcomeSurvey.answeredAt).toLocaleString("en-US")}.
+            </p>
+          ) : profile.welcomeSurvey ? (
+            <DefinitionList
+              rows={[
+                ["Name", profile.welcomeSurvey.name],
+                ["Referred by", profile.welcomeSurvey.referredBy],
+                ["First time on Stellar", yesNo(profile.welcomeSurvey.firstTimeStellar)],
+                ["First time on blockchain", yesNo(profile.welcomeSurvey.firstTimeBlockchain)],
+                ["Answered", new Date(profile.welcomeSurvey.answeredAt).toLocaleString("en-US")],
+              ]}
+            />
+          ) : (
+            <p className="font-body text-sm text-on-surface-variant">Not answered yet.</p>
+          )}
+        </Panel>
+        <Panel title="Welcome review">
+          {profile.welcomeReview && profile.welcomeReview.rating === null ? (
+            <p className="font-body text-sm text-on-surface-variant">
+              Skipped on {new Date(profile.welcomeReview.answeredAt).toLocaleString("en-US")}.
+            </p>
+          ) : profile.welcomeReview ? (
+            <DefinitionList
+              rows={[
+                ["Rating", `${profile.welcomeReview.rating} / 5`],
+                ["Comment", profile.welcomeReview.text ?? "—"],
+                ["Answered", new Date(profile.welcomeReview.answeredAt).toLocaleString("en-US")],
+                ["Source", profile.welcomeReview.synthetic ? "Synthetic test review (not counted)" : "Contributor"],
+              ]}
+            />
+          ) : (
+            <p className="font-body text-sm text-on-surface-variant">Not answered yet.</p>
+          )}
         </Panel>
         <Panel title="Ban state">
           {profile.isBanned ? (

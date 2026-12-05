@@ -19,6 +19,7 @@ import {
   type LedgerReader,
 } from "@/lib/stellar/cosigner-ledger";
 import { handleCoSignRequest, type CoSignerDeps } from "@/lib/stellar/cosigner-service";
+import { deployedCoSignerEscrow, type EscrowRecordsReader } from "@/lib/stellar/cosigner-escrow-reader";
 
 /**
  * A signing request is one envelope and a short reference. Anything larger is not
@@ -78,6 +79,9 @@ async function main(): Promise<void> {
       readPayout: (reference) => readLedgerPayout(prisma, reference),
       broadcastVolumeSince: (since) => readBroadcastVolumeSince(prisma, since),
     },
+    // #253: escrow calls and the released-tranche rule read the contract
+    // through Stellar RPC and partner campaigns through the same role.
+    escrow: deployedCoSignerEscrow(prisma as unknown as EscrowRecordsReader),
   };
 
   const server = createServer((req, res) => {

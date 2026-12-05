@@ -16,10 +16,12 @@ import {
   signCoSignRequest,
 } from "./cosigner-transport";
 import type {
+  EscrowCoSigner,
   PayoutCoSignRequest,
   PayoutCoSignature,
   PayoutCoSigner,
 } from "./payout-envelope";
+import type { EscrowCoSignRequest } from "./cosigner-escrow";
 
 /** A payout must not hang on an unresponsive co-signer while holding a sequence number. */
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -100,13 +102,11 @@ function transportFailure(err: unknown, timeoutMs: number): string {
  * than spending a retry. A signature is still the only thing that lets a payout
  * proceed, whatever the kind.
  */
-export function remotePolicyCoSigner(options: RemoteCoSignerOptions): PayoutCoSigner {
+export function remotePolicyCoSigner(options: RemoteCoSignerOptions): PayoutCoSigner & EscrowCoSigner {
   const doFetch = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  return {
-    async signPayout(request: PayoutCoSignRequest): Promise<PayoutCoSignature> {
-      const body = wireBody(request);
+  async function requestSignature(body: string): Promise<PayoutCoSignature> {
       const headers = {
         "content-type": "application/json",
         ...signCoSignRequest(body, options.secret),
@@ -155,7 +155,23 @@ export function remotePolicyCoSigner(options: RemoteCoSignerOptions): PayoutCoSi
         );
       }
       return { publicKey, signature };
-    },
+  }
+
+  return {
+    signPayout: (request: PayoutCoSignRequest) => requestSignature(wireBody(request)),
+    // #253/#255: the payout account's escrow calls. Same transport, same
+    // refusal kinds; the co-signer decides them from RPC and its own records.
+    signEscrow: (request: EscrowCoSignRequest) =>
+      requestSignature(
+        JSON.stringify({
+          stage: "escrow",
+          xdr: request.xdr,
+          call:
+            request.call.method === "queue_release"
+              ? { ...request.call, amountUnits: request.call.amountUnits.toString() }
+              : request.call,
+        }),
+      ),
   };
 }
 

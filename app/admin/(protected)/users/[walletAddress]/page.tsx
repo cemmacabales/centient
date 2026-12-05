@@ -46,6 +46,12 @@ export default async function AdminUserProfilePage({
     gender: profile.gender,
     ageRange: profile.ageRange,
     onboardingCompleted: profile.onboardingCompleted,
+    welcomeSurvey: profile.welcomeSurvey
+      ? { ...profile.welcomeSurvey, answeredAt: profile.welcomeSurvey.answeredAt.toISOString() }
+      : null,
+    welcomeReview: profile.welcomeReview
+      ? { ...profile.welcomeReview, answeredAt: profile.welcomeReview.answeredAt.toISOString() }
+      : null,
     payoutTotals: profile.payoutTotals,
     rewardSymbol: REWARD_TOKEN_SYMBOL,
     recentSubmissions: profile.recentSubmissions.map((s) => ({

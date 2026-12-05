@@ -521,3 +521,6 @@ fn bump_instance(env: &Env) {
 
 #[cfg(test)]
 mod test;
+
+#[cfg(test)]
+mod test_auth;

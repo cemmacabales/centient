@@ -43,6 +43,7 @@ import { reviveStrandedAttempts } from "@/lib/payout-attempt-revival";
 import { SUBMISSION_RETRY_BUDGET } from "@/lib/payout-retry-claim";
 import { handleCoSignRequest, type CoSignerDeps } from "@/lib/stellar/cosigner-service";
 import { readBroadcastVolumeSince, readLedgerPayout } from "@/lib/stellar/cosigner-ledger";
+import { deployedCoSignerEscrow, type EscrowRecordsReader } from "@/lib/stellar/cosigner-escrow-reader";
 import { prisma, truncateAll } from "@/tests/helpers/db";
 import {
   createAdminUser,
@@ -211,6 +212,8 @@ beforeEach(async () => {
         readPayout: (reference) => readLedgerPayout(prisma, reference),
         broadcastVolumeSince: (since) => readBroadcastVolumeSince(prisma, since),
       },
+      // The deployed reads: no partner campaign here, so no RPC is touched.
+      escrow: deployedCoSignerEscrow(prisma as unknown as EscrowRecordsReader, {}),
     },
     fault: null,
     signed: 0,
