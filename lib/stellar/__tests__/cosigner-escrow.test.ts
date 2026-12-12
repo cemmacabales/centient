@@ -4,13 +4,16 @@ import {
   ABOVE_RELEASED_CODE,
   assertWithinReleasedTranches,
   decideEscrowCall,
+  escrowCallArgs,
   EscrowRefusal,
+  parseEscrowRequest,
   type CoSignerEscrow,
   type EscrowAdminCall,
   type OnChainCampaign,
 } from "../cosigner-escrow";
 import { handleCoSignRequest, type CoSignerDeps } from "../cosigner-service";
 import { signCoSignRequest } from "../cosigner-transport";
+import { merkleRootHex } from "@/lib/dataset-export/merkle";
 
 // #253 / #255: the co-signer signs the payout account's escrow calls only
 // after its own reads, and holds contributor payouts to released tranches.
@@ -49,6 +52,7 @@ function port(over: Partial<CoSignerEscrow> & { campaign?: OnChainCampaign | nul
     readCampaign: async () => (over.campaign === undefined ? chain() : over.campaign),
     recordedFunder: async () => partner,
     linkForPayout: async () => null,
+    exportFile: async () => null,
     ...over,
   };
 }
@@ -58,11 +62,7 @@ function envelope(
   opts: { source?: string; contract?: string; fn?: string; args?: xdr.ScVal[]; extraOp?: boolean; auth?: xdr.SorobanAuthorizationEntry[]; feeBump?: boolean } = {},
   call: EscrowAdminCall = { method: "queue_release", campaign, amountUnits: 5_000_000n },
 ) {
-  const args =
-    opts.args ??
-    (call.method === "queue_release"
-      ? [nativeToScVal(call.campaign, { type: "string" }), nativeToScVal(call.amountUnits, { type: "i128" })]
-      : [nativeToScVal(call.campaign, { type: "string" })]);
+  const args = opts.args ?? escrowCallArgs(call);
   const contract = new Contract(opts.contract ?? ESCROW);
   const op = contract.call(opts.fn ?? call.method, ...args);
   const b = new TransactionBuilder(new Account(opts.source ?? admin.publicKey(), "1"), { fee: "100", networkPassphrase: Networks.TESTNET });
@@ -194,6 +194,54 @@ describe("refund (#255): only back to the recorded funder", () => {
       decideEscrowCall({ stage: "escrow", xdr: envelope({}, refund), call: refund }, port({ campaign: chain({ released: 30_000_000n }) })),
     );
     expect(err.message).toMatch(/nothing to refund/);
+  });
+});
+
+describe("anchor (#258): only a root the co-signer recomputes from an export Centient generated", () => {
+  const exportId = "3f1c9a52-6b7e-4d8a-9e0f-1a2b3c4d5e6f";
+  const jsonl = '{"judgment_id":"j1"}\n{"judgment_id":"j2"}\n';
+  const root = merkleRootHex(jsonl);
+  const anchor = (r = root, e = exportId): EscrowAdminCall => ({ method: "anchor", campaign, export: e, root: r });
+  const withExport = (over: Partial<CoSignerEscrow> = {}) =>
+    port({ exportFile: async (c, camp, e) => (c === ESCROW && camp === campaign && e === exportId ? jsonl : null), ...over });
+
+  it("signs the anchor of a stored export's own root", async () => {
+    const tx = await decideEscrowCall({ stage: "escrow", xdr: envelope({}, anchor()), call: anchor() }, withExport());
+    expect(tx.source).toBe(admin.publicKey());
+  });
+
+  it("refuses an export Centient didn't generate for this campaign", async () => {
+    const other = anchor(root, "not-an-export");
+    const err = await refusal(decideEscrowCall({ stage: "escrow", xdr: envelope({}, other), call: other }, withExport()));
+    expect(err.message).toMatch(/isn't one Centient generated/);
+  });
+
+  it("refuses a root other than the one it recomputes", async () => {
+    const wrong = anchor("ab".repeat(32));
+    const err = await refusal(decideEscrowCall({ stage: "escrow", xdr: envelope({}, wrong), call: wrong }, withExport()));
+    expect(err.message).toMatch(/isn't export .*'s root/);
+  });
+
+  it("refuses an envelope whose root or export differs from the request", async () => {
+    const forged = envelope({}, anchor("cd".repeat(32)));
+    expect((await refusal(decideEscrowCall({ stage: "escrow", xdr: forged, call: anchor() }, withExport()))).message).toMatch(/root differs/);
+    const otherExport = envelope({}, anchor(root, "another-export"));
+    expect((await refusal(decideEscrowCall({ stage: "escrow", xdr: otherExport, call: anchor() }, withExport()))).message).toMatch(
+      /not the requested export/,
+    );
+  });
+
+  it("refuses a campaign that isn't Centient's, and an empty export", async () => {
+    expect(
+      (await refusal(decideEscrowCall({ stage: "escrow", xdr: envelope({}, anchor()), call: anchor() }, withExport({ recordedFunder: async () => null })))).message,
+    ).toMatch(/isn't a Centient partner campaign/);
+    const empty = withExport({ exportFile: async () => "" });
+    expect((await refusal(decideEscrowCall({ stage: "escrow", xdr: envelope({}, anchor()), call: anchor() }, empty))).message).toMatch(/no rows/);
+  });
+
+  it("parses an anchor request and rejects a malformed root", () => {
+    expect(parseEscrowRequest({ xdr: "x", call: { method: "anchor", campaign, export: exportId, root } }).call).toEqual(anchor());
+    expect(() => parseEscrowRequest({ xdr: "x", call: { method: "anchor", campaign, export: exportId, root: "XYZ" } })).toThrow(/64 lowercase hex/);
   });
 });
 

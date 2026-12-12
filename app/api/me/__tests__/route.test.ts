@@ -65,6 +65,23 @@ describe("GET /api/me", () => {
     expect((await (await GET(makeReq(token))).json()).welcomeSurveyPending).toBe(false);
   });
 
+  it("reports the review as pending once the survey closes (answered or skipped) and until reviewed", async () => {
+    const user = await createUser();
+    const token = await signLabelerJWT(user.id);
+    const pending = async () => (await (await GET(makeReq(token))).json()).reviewPending;
+    expect(await pending()).toBe(false);
+
+    await prisma.user.update({ where: { id: user.id }, data: { onboardingCompleted: true } });
+    expect(await pending()).toBe(false);
+
+    // A skipped survey (no name) opens the review too.
+    await prisma.user.update({ where: { id: user.id }, data: { welcomeSurveyAt: new Date() } });
+    expect(await pending()).toBe(true);
+
+    await prisma.user.update({ where: { id: user.id }, data: { reviewAt: new Date() } });
+    expect(await pending()).toBe(false);
+  });
+
   it("returns the linked wallet when the account has one", async () => {
     const user = await createUser({ walletAddress: "0x1111111111111111111111111111111111111111" });
     const token = await signLabelerJWT(user.id);

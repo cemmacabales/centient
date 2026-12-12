@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { PartnerCampaignView } from "@/lib/partner/campaigns";
 import ReclaimButton from "./ReclaimButton";
 import FundButton from "./FundButton";
@@ -65,14 +66,19 @@ export default function CampaignCard({
       )}
 
       <footer className="flex flex-wrap items-center justify-between gap-3">
-        <a
-          href={`${explorer}/contract/${campaign.contractId}`}
-          target="_blank"
-          rel="noreferrer"
-          className="font-body text-xs text-primary underline"
-        >
-          Check it on stellar.expert
-        </a>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link href={`/partner/campaigns/${campaign.id}`} className="font-body text-sm font-semibold text-primary underline">
+            Results and exports
+          </Link>
+          <a
+            href={`${explorer}/contract/${campaign.contractId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-body text-xs text-primary underline"
+          >
+            Check it on stellar.expert
+          </a>
+        </div>
         <div className="flex flex-wrap items-start gap-3">
           {fundingOn && campaign.status !== "closed" && !campaign.readError && remaining > 0n && (
             <FundButton campaignId={campaign.id} account={account} remaining={remaining.toString()} />

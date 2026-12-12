@@ -53,10 +53,12 @@ GRANT CONNECT ON DATABASE railway TO centient_cosigner;
 GRANT USAGE ON SCHEMA public TO centient_cosigner;
 GRANT SELECT ON public.submissions, public.payout_jobs TO centient_cosigner;
 -- Later migrations add their own grants (payout_attempts in #38; the escrow
--- columns below in #253), so a freshly made role needs them too:
+-- columns below in #253, the dataset export columns in #258), so a freshly made
+-- role needs them too:
 GRANT SELECT ON public.payout_attempts TO centient_cosigner;
 GRANT SELECT ("id", "campaignId") ON public.tasks TO centient_cosigner;
 GRANT SELECT ("id", "campaignId", "contractId", "partnerAccount") ON public.partner_campaigns TO centient_cosigner;
+GRANT SELECT ("id", "campaignId", "jsonl") ON public.dataset_exports TO centient_cosigner;
 
 -- Future tables must not be readable by default; grant them deliberately.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM centient_cosigner;

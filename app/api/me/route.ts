@@ -32,6 +32,8 @@ export async function GET(req: NextRequest) {
     onboardingCompleted: user.onboardingCompleted,
     // #302: asked once, after onboarding, until answered.
     welcomeSurveyPending: user.onboardingCompleted && !user.welcomeSurveyAt,
+    // Asked once, right after the welcome survey closes, answered or skipped.
+    reviewPending: Boolean(user.welcomeSurveyAt && !user.reviewAt),
     isBanned: user.isBanned,
     isCooldown: cooldown,
     isPermanentlyBanned: permanent,

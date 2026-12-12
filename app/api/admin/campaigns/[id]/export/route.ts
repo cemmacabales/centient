@@ -80,6 +80,7 @@ export async function GET(
   const records = await prisma.submission.findMany({
     where: {
       isGoldCheck: false,
+      user: { isTestAccount: false },
       task: { campaignId: id },
     },
     include: {
@@ -107,7 +108,7 @@ export async function GET(
       adminUserId: session.sub,
       recordsFound: records.length,
       tasksWithSubs: await prisma.task.count({ where: { campaignId: id } }),
-      totalSubs: await prisma.submission.count({ where: { isGoldCheck: false, task: { campaignId: id } } }),
+      totalSubs: await prisma.submission.count({ where: { isGoldCheck: false, user: { isTestAccount: false }, task: { campaignId: id } } }),
       totalSubsAny: await prisma.submission.count({ where: { task: { campaignId: id } } }),
     });
   }

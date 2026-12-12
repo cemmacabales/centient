@@ -1,5 +1,5 @@
 import { requireRoleForPage } from "@/lib/admin-auth";
-import { getUserRows } from "@/lib/admin-data";
+import { getReviewSummary, getUserRows } from "@/lib/admin-data";
 import { REWARD_TOKEN_SYMBOL } from "@/lib/constants";
 import UserTable, { type UserTableItem } from "@/components/admin/UserTable";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminUsersPage() {
   await requireRoleForPage("SUPER_ADMIN");
 
-  const rows = await getUserRows();
+  const [rows, reviews] = await Promise.all([getUserRows(), getReviewSummary()]);
   const serialized: UserTableItem[] = rows.map((r) => ({
     walletAddress: r.walletAddress,
     createdAt: r.createdAt.toISOString(),
@@ -42,6 +42,15 @@ export default async function AdminUsersPage() {
           {rows.length} wallet{rows.length === 1 ? "" : "s"} on record.
           Demographics, gold accuracy, and ban state per wallet. Click a row for the full profile
           (submissions + payout history).
+        </p>
+        <p className="mt-1 font-body text-sm text-on-surface-variant">
+          Welcome reviews:{" "}
+          {reviews.count === 0
+            ? "none yet"
+            : `${reviews.count} rated, average ${reviews.average} / 5 (${reviews.byRating
+                .map((n, i) => `${i + 1}★ ${n}`)
+                .join(" · ")})`}
+          {reviews.skipped ? `, ${reviews.skipped} skipped` : ""}. Synthetic test reviews are not counted.
         </p>
       </header>
 

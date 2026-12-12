@@ -71,6 +71,7 @@ const NO_ESCROW: CoSignerEscrow = {
   readCampaign: async () => null,
   recordedFunder: async () => null,
   linkForPayout: async () => null,
+  exportFile: async () => null,
 };
 
 /** A platform-signed envelope plus the signed HTTP request that presents it. */

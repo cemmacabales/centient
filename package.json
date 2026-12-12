@@ -52,7 +52,10 @@
     "walletconnect:verify": "tsx scripts/walletconnect-verify.ts",
     "lint": "eslint app components lib services scripts",
     "escrow:upkeep": "tsx scripts/escrow/upkeep-run.ts",
-    "escrow:admin": "tsx scripts/escrow/admin.ts"
+    "escrow:admin": "tsx scripts/escrow/admin.ts",
+    "export:verify": "tsx scripts/export-verify.ts",
+    "reviews:mark-synthetic": "tsx scripts/reviews-mark-synthetic.ts",
+    "accounts:mark-test": "tsx scripts/accounts-mark-test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

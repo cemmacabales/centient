@@ -11,11 +11,16 @@
 // - `refund`: the campaign still holds something, and the funder the contract
 //   will pay is the partner Centient recorded for it.
 //
+// - `anchor` (#258): the export is one Centient generated for this partner
+//   campaign, and the root is the one the co-signer recomputes itself from
+//   that export's stored JSONL.
+//
 // It also adds one rule to contributor payouts: a payout from a campaign that
 // escrow funds may not take that campaign's paid total above the tranches the
 // contract has released (SOW metric: 0 payouts above released tranches).
 import {
   Address,
+  nativeToScVal,
   scValToNative,
   TransactionBuilder,
   xdr,
@@ -23,12 +28,27 @@ import {
   type Transaction,
 } from "@stellar/stellar-sdk";
 import { networkPassphrase } from "./config";
+import { EmptyExportError, MalformedExportError, merkleRootHex } from "@/lib/dataset-export/merkle";
 import type { PayoutReference } from "./payout-envelope";
 
-/** The two calls the payout account makes on the escrow through the co-signer. */
+/** The calls the payout account makes on the escrow through the co-signer. */
 export type EscrowAdminCall =
   | { method: "queue_release"; campaign: string; amountUnits: bigint }
-  | { method: "refund"; campaign: string };
+  | { method: "refund"; campaign: string }
+  /** #258: `export` is the dataset_exports id, `root` the 32-byte Merkle root as lowercase hex. */
+  | { method: "anchor"; campaign: string; export: string; root: string };
+
+const ROOT_HEX = /^[0-9a-f]{64}$/;
+
+/** The contract arguments for a call, in order. The app builds with these; the co-signer checks against them. */
+export function escrowCallArgs(call: EscrowAdminCall): xdr.ScVal[] {
+  const campaign = nativeToScVal(call.campaign, { type: "string" });
+  if (call.method === "queue_release") return [campaign, nativeToScVal(call.amountUnits, { type: "i128" })];
+  if (call.method === "anchor") {
+    return [campaign, nativeToScVal(call.export, { type: "string" }), nativeToScVal(Buffer.from(call.root, "hex"), { type: "bytes" })];
+  }
+  return [campaign];
+}
 
 export interface EscrowCoSignRequest {
   stage: "escrow";
@@ -67,6 +87,12 @@ export interface CoSignerEscrow {
   recordedFunder(contractId: string, campaign: string): Promise<string | null>;
   /** Null when the payout isn't from an escrow-funded campaign. */
   linkForPayout(reference: PayoutReference): Promise<EscrowLink | null>;
+  /**
+   * #258: the stored JSONL of export `exportId`, or null unless Centient
+   * generated it for the Centient campaign that partner campaign `campaign`
+   * (in `contractId`) is linked to.
+   */
+  exportFile(contractId: string, campaign: string, exportId: string): Promise<string | null>;
 }
 
 /** A refusal with the HTTP status the co-signer answers it with. 503 means "not now" (RPC unreadable). */
@@ -98,6 +124,11 @@ export function parseEscrowRequest(parsed: Record<string, unknown>): EscrowCoSig
   const c = call as Record<string, unknown> | undefined;
   if (!c || typeof c.campaign !== "string" || !c.campaign) throw new Error("request carries no escrow call");
   if (c.method === "refund") return { stage: "escrow", xdr: envelope, call: { method: "refund", campaign: c.campaign } };
+  if (c.method === "anchor") {
+    if (typeof c.export !== "string" || !c.export) throw new Error("anchor carries no export id");
+    if (typeof c.root !== "string" || !ROOT_HEX.test(c.root)) throw new Error("root must be 64 lowercase hex characters");
+    return { stage: "escrow", xdr: envelope, call: { method: "anchor", campaign: c.campaign, export: c.export, root: c.root } };
+  }
   if (c.method === "queue_release") {
     if (typeof c.amountUnits !== "string") throw new Error("amountUnits must be a decimal string");
     return {
@@ -144,6 +175,11 @@ export function assertEnvelopeIsCall(
   if (args[0] !== call.campaign) throw new EscrowRefusal("not the requested campaign");
   if (call.method === "queue_release") {
     if (args.length !== 2 || BigInt(args[1]) !== call.amountUnits) throw new EscrowRefusal("the tranche amount differs from the request");
+  } else if (call.method === "anchor") {
+    if (args.length !== 3 || args[1] !== call.export) throw new EscrowRefusal("not the requested export");
+    if (!(args[2] instanceof Uint8Array) || Buffer.from(args[2]).toString("hex") !== call.root) {
+      throw new EscrowRefusal("the anchored root differs from the request");
+    }
   } else if (args.length !== 1) {
     throw new EscrowRefusal("unexpected refund arguments");
   }
@@ -179,6 +215,23 @@ export async function decideEscrowCall(request: EscrowCoSignRequest, escrow: CoS
 
   const recorded = await escrow.recordedFunder(contractId, call.campaign);
   if (!recorded) throw new EscrowRefusal(`campaign ${call.campaign} isn't a Centient partner campaign`);
+
+  if (call.method === "anchor") {
+    // Sign only a root this co-signer recomputes from an export Centient
+    // generated for this campaign. The contract keeps roots write-once.
+    const jsonl = await escrow.exportFile(contractId, call.campaign, call.export);
+    if (jsonl === null) throw new EscrowRefusal(`export ${call.export} isn't one Centient generated for campaign ${call.campaign}`);
+    let root: string;
+    try {
+      root = merkleRootHex(jsonl);
+    } catch (error) {
+      if (error instanceof EmptyExportError) throw new EscrowRefusal(`export ${call.export} has no rows to anchor`);
+      if (error instanceof MalformedExportError) throw new EscrowRefusal(`export ${call.export} isn't a valid export (${error.message})`);
+      throw error;
+    }
+    if (root !== call.root) throw new EscrowRefusal(`the root ${call.root} isn't export ${call.export}'s root ${root}`);
+    return tx;
+  }
   const chain = await fromRpc("the campaign", () => escrow.readCampaign(contractId, call.campaign));
   if (!chain) throw new EscrowRefusal(`campaign ${call.campaign} was never funded`);
   if (chain.closed) throw new EscrowRefusal(`campaign ${call.campaign} is closed (refunded or reclaimed)`);

@@ -48,13 +48,14 @@ function mockSession(overrides: Partial<AdminJWTPayload> = {}): AdminJWTPayload 
 
 async function createSentSubmission(
   campaignId: string,
-  overrides: { choice?: "A" | "B"; category?: string } = {},
+  overrides: { choice?: "A" | "B"; category?: string; prompt?: string } = {},
 ) {
   const wallet = makeWallet();
   const user = await createUser({ walletAddress: wallet });
   const task = await createTask({
     campaignId,
     category: overrides.category ?? null,
+    ...(overrides.prompt ? { prompt: overrides.prompt } : {}),
   });
   const sub = await prisma.submission.create({
     data: {
@@ -81,6 +82,20 @@ beforeEach(async () => {
 function parseJsonl(text: string): unknown[] {
   return text.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
+
+describe("GET /api/admin/export - test accounts", () => {
+  it("leaves their judgments out", async () => {
+    const campaign = await createCampaign();
+    const { submission: real } = await createSentSubmission(campaign.id);
+    const { submission: bot } = await createSentSubmission(campaign.id, { prompt: "Answered by a test account" });
+    await prisma.user.update({ where: { id: bot.userId }, data: { isTestAccount: true } });
+
+    vi.mocked(getAdminSession).mockResolvedValue(mockSession());
+    const res = await GET(makeReq({ campaignId: campaign.id }));
+    expect(res.headers.get("X-Total-Records")).toBe("1");
+    expect(parseJsonl(await res.text()).map((r) => (r as { id: string }).id)).toEqual([real.id]);
+  });
+});
 
 describe("GET /api/admin/export - auth", () => {
   it("returns 401 when no session", async () => {

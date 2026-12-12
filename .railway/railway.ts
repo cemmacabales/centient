@@ -24,7 +24,7 @@ export default defineRailway(() => {
   // docs/cosigner-deployment.md).
   const cosigner = service("cosigner", {
     source: github("webnxt-2030/Centient", { branch: "staging", checkSuites: false }),
-    build: { buildCommand: "npx prisma generate", buildEnvironment: "V3", builder: "RAILPACK", watchPatterns: ["services/cosigner/**", "lib/stellar/**", "prisma/**", "package.json"] },
+    build: { buildCommand: "npx prisma generate", buildEnvironment: "V3", builder: "RAILPACK", watchPatterns: ["services/cosigner/**", "lib/stellar/**", "lib/dataset-export/merkle.ts", "prisma/**", "package.json"] },
     start: "npm run cosign",
     healthcheck: "/health",
     replicas: { "asia-southeast1-eqsg3a": 1 },

@@ -1,7 +1,7 @@
 // The deployed co-signer's reads for escrow decisions (#253): the contract
 // through Stellar RPC, and Centient's records through the co-signer's own
-// read-only role. Grants for the columns below are in migration
-// 20261201090000_cosigner_escrow_grants and docs/cosigner-deployment.md.
+// read-only role. Grants for the columns below are in migrations
+// 20261201090000_cosigner_escrow_grants, 20261207100000_dataset_export_anchor and docs/cosigner-deployment.md.
 import { createEscrowClient, readCampaign, readEscrowConfig } from "@/lib/stellar/escrow";
 import type { CoSignerEscrow, EscrowLink, OnChainCampaign } from "./cosigner-escrow";
 import type { PayoutReference } from "./payout-envelope";
@@ -63,6 +63,17 @@ export async function readRecordedFunder(db: EscrowRecordsReader, contractId: st
   return row?.partnerAccount ?? null;
 }
 
+/** #258: an export's stored JSONL, only through the partner campaign's link to its Centient campaign. */
+export async function readExportFile(db: EscrowRecordsReader, contractId: string, campaign: string, exportId: string): Promise<string | null> {
+  const [row] = await db.$queryRaw<{ jsonl: string }[]>`
+    SELECT de."jsonl"
+    FROM "dataset_exports" de
+    JOIN "partner_campaigns" pc ON pc."campaignId" = de."campaignId"
+    WHERE de."id" = ${exportId} AND pc."id" = ${campaign} AND pc."contractId" = ${contractId}
+  `;
+  return row?.jsonl ?? null;
+}
+
 /** The co-signer's escrow port, as deployed. */
 export function deployedCoSignerEscrow(db: EscrowRecordsReader, env: Env = process.env): CoSignerEscrow {
   return {
@@ -85,5 +96,6 @@ export function deployedCoSignerEscrow(db: EscrowRecordsReader, env: Env = proce
     },
     recordedFunder: (contractId, campaign) => readRecordedFunder(db, contractId, campaign),
     linkForPayout: (reference) => readEscrowLink(db, reference),
+    exportFile: (contractId, campaign, exportId) => readExportFile(db, contractId, campaign, exportId),
   };
 }

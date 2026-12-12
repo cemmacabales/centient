@@ -24,6 +24,9 @@ model User {
   submissionCount      Int      @default(0)
   goldCorrect          Int      @default(0)
   goldAttempted        Int      @default(0)
+  // Automated or team test account. Its judgments stay out of dataset exports and
+  // the quality report. Set only by scripts/accounts-mark-test.ts.
+  isTestAccount        Boolean  @default(false)
   isBanned             Boolean  @default(false)
   bannedAt             DateTime?
   bannedReason         String?
@@ -41,6 +44,13 @@ model User {
   firstTimeStellar     Boolean?
   firstTimeBlockchain  Boolean?
   welcomeSurveyAt      DateTime?
+  // Welcome review: the step after the welcome survey, answered or skipped. Asked once;
+  // reviewAt with no rating is a skip. reviewSynthetic marks reviews written by
+  // automated test accounts, kept out of review counts and averages.
+  reviewRating         Int?
+  reviewText           String?
+  reviewAt             DateTime?
+  reviewSynthetic      Boolean  @default(false)
   lastSubmissionAt     DateTime?
   // XP loop (#201, ADR-0010). XP is never money. lastGoalDay is a Manila day key.
   xp                   Int      @default(0)
@@ -231,6 +241,7 @@ model Campaign {
   balanceLedger BalanceLedger[]
   // #251: the partner campaign whose released tranches fund this one, if any.
   partnerCampaign PartnerCampaign?
+  datasetExports  DatasetExport[]
 
   @@index([adminUserId])
   @@map("campaigns")
@@ -916,4 +927,38 @@ model PartnerCampaign {
 
   @@index([partnerAccount, createdAt])
   @@map("partner_campaigns")
+}
+
+// #257: one versioned dataset export (v2). The bytes are stored as generated,
+// so a version downloads byte-identically forever and its hashes (and, from
+// #258, its Merkle root) always describe exactly what the partner holds.
+model DatasetExport {
+  id               String   @id @default(uuid())
+  campaignId       String
+  campaign         Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  // 1, 2, 3 … per campaign.
+  version          Int
+  // The row format, e.g. "centient.export.v2" (docs/dataset-export.md).
+  schema           String
+  rowCount         Int
+  // Rows that carry a payout tx hash (payout status sent or confirmed).
+  paidRowCount     Int
+  jsonl            String
+  csv              String
+  // SHA-256 of the exact file bytes, lowercase hex.
+  jsonlSha256      String
+  csvSha256        String
+  createdByAdminId String?
+  createdAt        DateTime @default(now())
+  // #258: the Merkle root of the JSONL (docs/dataset-export.md), lowercase
+  // hex; null for an export with no rows, which can't be anchored.
+  merkleRoot       String?
+  // #258: where the root was anchored. Set once the anchor tx landed.
+  anchorContractId String?
+  anchorCampaign   String?
+  anchorTxHash     String?
+  anchoredAt       DateTime?
+
+  @@unique([campaignId, version])
+  @@map("dataset_exports")
 }

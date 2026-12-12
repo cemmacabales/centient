@@ -90,6 +90,7 @@ export async function GET(req: NextRequest) {
     where: {
       payoutStatus: "sent",
       isGoldCheck: false,
+      user: { isTestAccount: false },
       ...(Object.keys(taskFilter).length > 0 ? { task: taskFilter } : {}),
     },
     include: {

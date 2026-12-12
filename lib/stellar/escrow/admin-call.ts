@@ -1,4 +1,5 @@
-// The payout account's escrow calls: queue a tranche (#253) and refund (#255).
+// The payout account's escrow calls: queue a tranche (#253), refund (#255)
+// and anchor an export's Merkle root (#258).
 //
 // The escrow's admin is the 2-of-3 payout account, so these calls need two
 // signatures, exactly like a contributor payout: the ops key here, and the
@@ -10,14 +11,13 @@ import {
   BASE_FEE,
   Contract,
   Keypair,
-  nativeToScVal,
   rpc,
   TransactionBuilder,
   type Transaction,
 } from "@stellar/stellar-sdk";
 import prisma from "@/lib/prisma";
 import { networkPassphrase } from "@/lib/stellar/config";
-import { decideEscrowCall, type EscrowAdminCall } from "@/lib/stellar/cosigner-escrow";
+import { decideEscrowCall, escrowCallArgs, type EscrowAdminCall } from "@/lib/stellar/cosigner-escrow";
 import { deployedCoSignerEscrow, type EscrowRecordsReader } from "@/lib/stellar/cosigner-escrow-reader";
 import { resolvePayoutCoSigner } from "@/lib/stellar/payout-cosigner";
 import type { EscrowCoSigner, PayoutCoSigner } from "@/lib/stellar/payout-envelope";
@@ -66,10 +66,7 @@ export function resolveAdminCallDeps(env: Env = process.env): AdminCallDeps {
 /** Build and simulate `call` with the payout account as source; unsigned. */
 export async function buildAdminCall(call: EscrowAdminCall, deps: AdminCallDeps): Promise<Transaction> {
   const account = await deps.rpc.getAccount(deps.config.payoutAccount);
-  const args =
-    call.method === "queue_release"
-      ? [nativeToScVal(call.campaign, { type: "string" }), nativeToScVal(call.amountUnits, { type: "i128" })]
-      : [nativeToScVal(call.campaign, { type: "string" })];
+  const args = escrowCallArgs(call);
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: networkPassphrase() })
     .addOperation(new Contract(deps.contractId).call(call.method, ...args))
     .setTimeout(SUBMIT_TIMEOUT_SECONDS)

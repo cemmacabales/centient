@@ -263,6 +263,21 @@ export async function readCampaign(
   }
 }
 
+/** #258: the root anchored for an export, as lowercase hex, or `null` if none is. */
+export async function readAnchoredRoot(
+  campaign: string,
+  exportId: string,
+  client: Client = createEscrowClient(),
+): Promise<string | null> {
+  try {
+    const root = await read("anchored", () => client.anchored({ campaign, export: exportId }));
+    return Buffer.from(root).toString("hex");
+  } catch (error) {
+    if (error instanceof EscrowError && error.contractError === "NotAnchored") return null;
+    throw error;
+  }
+}
+
 // --- writes -------------------------------------------------------------------
 
 export interface FundInput {
