@@ -8,7 +8,7 @@
 // settled once here.
 //
 // It reads only. Nothing in this file signs or submits a transaction.
-import { rpc } from "@stellar/stellar-sdk";
+import { Keypair, SignerKey, StrKey, rpc, xdr } from "@stellar/stellar-sdk";
 import { networkPassphrase, stellarNetwork, type StellarNetwork } from "@/lib/stellar/config";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -384,4 +384,115 @@ export async function checkRpcHealth(
       latencyMs,
     };
   }
+}
+
+// --- account signers (#249) ---------------------------------------------------
+
+/** The slice of `rpc.Server` that reads ledger entries, and says which network it serves. */
+export interface LedgerEntriesTransport {
+  getNetwork(): Promise<rpc.Api.GetNetworkResponse>;
+  getLedgerEntries(...keys: xdr.LedgerKey[]): Promise<rpc.Api.GetLedgerEntriesResponse>;
+}
+
+/** One signer: its strkey (G…, T…, X… or P…) and weight. */
+export interface AccountSigner {
+  key: string;
+  weight: number;
+}
+
+/**
+ * A classic account's signing configuration, read from its ledger entry.
+ * The master key is not in `signers`: its weight is `masterWeight`.
+ * `signers` is sorted by key, so two reads of the same set compare equal.
+ */
+export interface AccountSignerSet {
+  account: string;
+  masterWeight: number;
+  low: number;
+  med: number;
+  high: number;
+  signers: AccountSigner[];
+  /** The ledger the entry last changed in. */
+  lastModifiedLedger: number | null;
+  /** RPC's latest ledger when it answered. */
+  latestLedger: number;
+}
+
+/**
+ * Read an account's signers and thresholds through Stellar RPC
+ * `getLedgerEntries` (not Horizon), under the shared deadline and error
+ * vocabulary. The endpoint must first say it serves the expected network
+ * (`getNetwork`), so a misconfigured RPC URL can't vouch for an account on
+ * another network. Resolves `null` when the account does not exist; every
+ * failure to get an answer throws a {@link StellarRpcError}.
+ */
+export async function readAccountSigners(
+  accountId: string,
+  options: {
+    transport?: LedgerEntriesTransport;
+    timeoutMs?: number;
+    env?: Env;
+    /** The passphrase the endpoint must report. Defaults to the active network's. */
+    expectedPassphrase?: string;
+  } = {},
+): Promise<AccountSignerSet | null> {
+  const env = options.env ?? process.env;
+  const timeoutMs = options.timeoutMs ?? rpcTimeoutMs(env);
+  if (!StrKey.isValidEd25519PublicKey(accountId)) {
+    throw new Error("readAccountSigners: not a Stellar account id");
+  }
+  const transport = options.transport ?? createRpcTransport(rpcUrl(env), timeoutMs);
+  const expected = options.expectedPassphrase ?? networkPassphrase();
+  const network = await withDeadline("getNetwork", timeoutMs, () => transport.getNetwork());
+  if (typeof network?.passphrase !== "string") {
+    throw new StellarRpcError("invalid_response", "getNetwork", "no passphrase", { retryable: false });
+  }
+  if (network.passphrase !== expected) {
+    throw new StellarRpcError("wrong_network", "getNetwork", "endpoint serves a different network than STELLAR_NETWORK", {
+      retryable: false,
+    });
+  }
+  const key = xdr.LedgerKey.account(
+    new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(accountId).xdrAccountId() }),
+  );
+  const response = await withDeadline("getLedgerEntries", timeoutMs, () =>
+    transport.getLedgerEntries(key),
+  );
+  const latestLedger = requireLedger(response?.latestLedger, "getLedgerEntries", "latestLedger");
+  if (!Array.isArray(response?.entries)) {
+    throw new StellarRpcError("invalid_response", "getLedgerEntries", "no entries", {
+      retryable: false,
+    });
+  }
+  if (response.entries.length === 0) return null;
+
+  let entry: xdr.AccountEntry;
+  try {
+    entry = response.entries[0].val.account();
+  } catch {
+    throw new StellarRpcError("invalid_response", "getLedgerEntries", "not an account entry", {
+      retryable: false,
+    });
+  }
+  const thresholds = entry.thresholds();
+  if (thresholds.length !== 4) {
+    throw new StellarRpcError("invalid_response", "getLedgerEntries", "invalid thresholds", {
+      retryable: false,
+    });
+  }
+  const signers = entry
+    .signers()
+    .map((signer) => ({ key: SignerKey.encodeSignerKey(signer.key()), weight: signer.weight() }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const modified = response.entries[0].lastModifiedLedgerSeq;
+  return {
+    account: accountId,
+    masterWeight: thresholds[0],
+    low: thresholds[1],
+    med: thresholds[2],
+    high: thresholds[3],
+    signers,
+    lastModifiedLedger: typeof modified === "number" ? modified : null,
+    latestLedger,
+  };
 }

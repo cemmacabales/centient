@@ -21,6 +21,11 @@ import {
   type ReserveRefillPlan,
 } from "./stellar/reserve-refill";
 import { walletBalanceAlerts } from "./wallet-balance-alerts";
+import {
+  checkSignerSets,
+  signerMonitorAlerts,
+  type SignerCheck,
+} from "./stellar/signer-monitor";
 
 const REFILL_DUE_REDIS_KEY = "t2p:reserve-refill:due-since";
 
@@ -109,6 +114,8 @@ export interface HealthMonitorInput {
   payoutStatus: MonitoringStatus;
   reserveMonitoringStatus: MonitoringStatus;
   refillTimerStatus: MonitoringStatus;
+  /** #249: the signer monitor's checks; omitted means not checked. */
+  signerChecks?: SignerCheck[];
   nowMs: number;
 }
 
@@ -133,6 +140,8 @@ export interface HealthMonitorSnapshot {
   thresholds: Omit<HealthMonitorThresholds, "payoutVolumeUnitsThreshold"> & {
     payoutVolumeUnitsThreshold: string;
   };
+  /** #249: each monitored account's signer set against its baseline. */
+  signers: SignerCheck[];
   alerts: HealthAlert[];
 }
 
@@ -309,6 +318,8 @@ export function evaluateHealthAlerts(
     });
   }
 
+  if (input.signerChecks) alerts.push(...signerMonitorAlerts(input.signerChecks));
+
   return alerts;
 }
 
@@ -449,10 +460,11 @@ export async function getHealthMonitorSnapshot({
   const failureSince = new Date(nowMs - thresholds.failureWindowMinutes * 60 * 1000);
   const dailyCapUnits: bigint | null = getDailyPayoutCapUnits();
 
-  const [wallet, payouts, reserve] = await Promise.all([
+  const [wallet, payouts, reserve, signerChecks] = await Promise.all([
     getWalletHealth(),
     loadPayoutMetrics(payoutSince, failureSince),
     loadReserveStatus(),
+    checkSignerSets(),
   ]);
 
   const refillTimer = await updateRefillDueSince(reserve.reserveStatus, nowMs);
@@ -468,6 +480,7 @@ export async function getHealthMonitorSnapshot({
     payoutStatus: payouts.status,
     reserveMonitoringStatus: reserve.status,
     refillTimerStatus: refillTimer.status,
+    signerChecks,
     nowMs,
   };
   const reserveBalances = reserve.plan ? reserveBalanceUnits(reserve.plan) : null;
@@ -506,6 +519,7 @@ export async function getHealthMonitorSnapshot({
       ...thresholds,
       payoutVolumeUnitsThreshold: thresholds.payoutVolumeUnitsThreshold.toString(),
     },
+    signers: signerChecks,
     alerts: evaluateHealthAlerts(input, thresholds),
   };
 }

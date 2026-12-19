@@ -2,6 +2,7 @@ import { requireRoleForPage } from "@/lib/admin-auth";
 import { getHealthSnapshot, isStuckPending } from "@/lib/admin-data";
 import { getHealthMonitorSnapshot } from "@/lib/health-monitor";
 import StatCard from "@/components/admin/StatCard";
+import { SIGNER_ROLE_LABEL, type SignerCheck } from "@/lib/stellar/signer-monitor";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,58 @@ function reserveStatusLabel(status: string | null): string {
   if (status === null) return "—";
   const words = status.replaceAll("_", " ");
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
+const SIGNER_STATUS: Record<SignerCheck["status"], { label: string; tone: string }> = {
+  ok: { label: "Matches baseline", tone: "border-green-300 bg-green-100 text-green-800" },
+  changed: { label: "Changed", tone: "border-error/40 bg-error-container text-on-error-container" },
+  unknown: { label: "Unknown", tone: "border-amber-300 bg-amber-100 text-amber-900" },
+  no_baseline: { label: "No baseline", tone: "border-amber-300 bg-amber-100 text-amber-900" },
+  unconfigured: { label: "Not configured", tone: "border-outline-variant bg-surface-container text-on-surface-variant" },
+};
+
+/** #249: one monitored account's signer set against its approved baseline. */
+function SignerSetCard({ check }: { check: SignerCheck }) {
+  const status = SIGNER_STATUS[check.status];
+  const set = check.current;
+  return (
+    <section
+      className={`rounded-2xl border p-6 ${status.tone}`}
+      data-testid={`signer-set-${check.role}`}
+      data-status={check.status}
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="font-label text-[11px] font-bold uppercase tracking-[0.2em]">
+          {SIGNER_ROLE_LABEL[check.role]}
+        </div>
+        <div className="font-label text-[11px]">
+          {check.account ? `${check.account.slice(0, 6)}…${check.account.slice(-4)}` : "—"}
+        </div>
+      </div>
+      <div className="mt-3 font-headline text-2xl font-extrabold tracking-tight">{status.label}</div>
+      {set ? (
+        <div className="mt-2 font-body text-sm">
+          Thresholds {set.low}/{set.med}/{set.high} · master weight {set.masterWeight} ·{" "}
+          {set.signers.length} other signer{set.signers.length === 1 ? "" : "s"}
+        </div>
+      ) : null}
+      {check.differences.length > 0 ? (
+        <ul className="mt-2 list-disc pl-5 font-body text-sm">
+          {check.differences.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="mt-2 font-body text-xs opacity-80">
+        {check.baseline
+          ? `Baseline approved by ${check.baseline.approvedBy}, ${new Date(check.baseline.approvedAt).toLocaleString()}`
+          : check.reason
+            ? `Not checked: ${check.reason.replaceAll("_", " ")}`
+            : "Read through Stellar RPC getLedgerEntries"}
+        {check.latestLedger !== null ? ` · ledger ${check.latestLedger}` : ""}
+      </div>
+    </section>
+  );
 }
 
 /**
@@ -160,6 +213,17 @@ export default async function AdminStatusHealthPage() {
                 : `${walletHealth.xlmBalance} XLM total; ${walletHealth.minimumBalanceXlm} minimum; ${walletHealth.nativeSellingLiabilitiesXlm} liabilities · Warning: ≤${walletHealth.thresholds.warnXlm} | Page: ≤${walletHealth.thresholds.pageXlm}`
             }
           />
+        </div>
+      </section>
+
+      <section>
+        <h2 className="mb-3 font-label text-xs font-bold uppercase tracking-[0.2em] text-outline">
+          Signer sets
+        </h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {railHealth.signers.map((check) => (
+            <SignerSetCard key={check.role} check={check} />
+          ))}
         </div>
       </section>
 

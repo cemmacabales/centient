@@ -12,7 +12,9 @@ const {
   mockRedisGet,
   mockRedisSet,
   mockSendAlert,
+  mockCheckSignerSets,
 } = vi.hoisted(() => ({
+  mockCheckSignerSets: vi.fn(),
   mockGetDailyPayoutCapUnits: vi.fn(),
   mockGetPayoutActivitySince: vi.fn(),
   mockGetRolling24hPayoutSum: vi.fn(),
@@ -58,6 +60,12 @@ vi.mock("../redis", () => ({
   },
 }));
 
+// #249: the signer reads are stubbed; the alert mapping stays real.
+vi.mock("../stellar/signer-monitor", async (importActual) => ({
+  ...(await importActual<typeof import("../stellar/signer-monitor")>()),
+  checkSignerSets: mockCheckSignerSets,
+}));
+
 vi.mock("../health-alert", () => ({
   sendDedupedDiscordAlert: mockSendAlert,
 }));
@@ -86,6 +94,7 @@ beforeEach(() => {
   });
   mockRedisDel.mockResolvedValue(1);
   mockSendAlert.mockResolvedValue("sent");
+  mockCheckSignerSets.mockResolvedValue([]);
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -474,6 +483,29 @@ describe("runHealthMonitor", () => {
     expect(result.deliveries).toEqual([{ key: "wallet-usdc-page", status: "sent" }]);
     expect(mockSendAlert).toHaveBeenCalledWith(
       expect.objectContaining({ key: "wallet-usdc-page" }),
+    );
+  });
+
+  it("pages through the alert channel when a signer set changes (#249)", async () => {
+    mockRedisDel.mockResolvedValue(0);
+    const change = {
+      role: "payout",
+      account: "GPLATFORM",
+      status: "changed",
+      differences: ["signer added GATTAC…KKKK (weight 1)"],
+      current: null,
+      baseline: { approvedBy: "owner", approvedAt: "2026-12-14T00:00:00.000Z" },
+      latestLedger: 1,
+      reason: null,
+    };
+    mockCheckSignerSets.mockResolvedValue([change]);
+
+    const result = await runHealthMonitor({ nowMs: 1_700_000_000_000, thresholds: THRESHOLDS });
+
+    expect(result.signers).toEqual([change]);
+    expect(result.deliveries).toContainEqual({ key: "signer-set-changed:payout", status: "sent" });
+    expect(mockSendAlert).toHaveBeenCalledWith(
+      expect.objectContaining({ key: "signer-set-changed:payout", severity: "PAGE" }),
     );
   });
 

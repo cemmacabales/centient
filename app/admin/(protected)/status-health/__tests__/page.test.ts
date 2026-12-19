@@ -90,6 +90,28 @@ beforeEach(() => {
       capPercentThreshold: 80,
       refillOverdueMinutes: 30,
     },
+    signers: [
+      {
+        role: "payout",
+        account: "GPAYOUT00000000000000000000000000000000000000000000ABCD",
+        status: "ok",
+        differences: [],
+        current: { masterWeight: 1, low: 2, med: 2, high: 2, signers: [{ key: "GOPS", weight: 1 }, { key: "GPOL", weight: 1 }] },
+        baseline: { approvedBy: "owner", approvedAt: "2026-12-14T00:00:00.000Z" },
+        latestLedger: 123,
+        reason: null,
+      },
+      {
+        role: "cold_reserve",
+        account: "GCOLD000000000000000000000000000000000000000000000000WXYZ",
+        status: "changed",
+        differences: ["signer added GATTAC…KKKK (weight 1)"],
+        current: { masterWeight: 1, low: 2, med: 2, high: 2, signers: [] },
+        baseline: { approvedBy: "owner", approvedAt: "2026-12-14T00:00:00.000Z" },
+        latestLedger: 123,
+        reason: null,
+      },
+    ],
     alerts: [
       {
         key: "payout-cap",
@@ -149,6 +171,18 @@ describe("admin status health page", () => {
         capPercentThreshold: 80,
         refillOverdueMinutes: 30,
       },
+      signers: [
+        {
+          role: "payout",
+          account: "GPAYOUT00000000000000000000000000000000000000000000ABCD",
+          status: "unknown",
+          differences: [],
+          current: null,
+          baseline: null,
+          latestLedger: null,
+          reason: "rpc_timeout",
+        },
+      ],
       alerts: [
         {
           key: "payout-monitoring-unavailable",
@@ -166,6 +200,21 @@ describe("admin status health page", () => {
     expect(html).toContain("Daily payout cap</div><div class=\"mt-3 font-headline text-3xl font-extrabold tracking-tight text-on-surface\">—</div>");
     expect(html).toContain("Permanent failures</div><div class=\"mt-3 font-headline text-3xl font-extrabold tracking-tight text-on-surface\">—</div>");
     expect(html).not.toContain("0 payouts");
+    // #249: an RPC failure reads as unknown, never as matching the baseline.
+    expect(html).toContain('data-status="unknown"');
+    expect(html).toContain("Not checked: rpc timeout");
+    expect(html).not.toContain("Matches baseline");
+  });
+
+  it("shows each account's signer set against its baseline, a change in red (#249)", async () => {
+    const html = renderToStaticMarkup(await AdminStatusHealthPage());
+
+    expect(html).toContain("Signer sets");
+    expect(html).toMatch(/data-testid="signer-set-payout" data-status="ok"/);
+    expect(html).toContain("Matches baseline");
+    expect(html).toMatch(/border-error\/40 bg-error-container[^"]*" data-testid="signer-set-cold_reserve" data-status="changed"/);
+    expect(html).toContain("signer added GATTAC…KKKK (weight 1)");
+    expect(html).toContain("Thresholds 2/2/2 · master weight 1 · 2 other signers");
   });
 
   it("keeps rail health rendered when the legacy database snapshot fails", async () => {

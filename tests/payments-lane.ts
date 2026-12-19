@@ -82,6 +82,8 @@ export const HORIZON_SUBMIT_ALLOWLIST: Readonly<Record<string, string>> = {
     "one-off operator ceremony that installs the 2-of-3 thresholds on the payout account; run by hand and unreachable from any request or worker path",
   "scripts/stellar-cold-reserve-setup.ts":
     "the same ceremony for the cold reserve account; sets options, moves no contributor funds",
+  "scripts/signer-rotate.ts":
+    "issue #265's offline co-signer rotation ceremony, run by hand; envelopeProblems refuses anything but the plan's two setOptions on the multisig account (no payment operation), and signatureReport requires the separate fee account plus the account's high threshold before it submits; secrets are typed at a hidden prompt, never read from the environment",
   "scripts/stellar-reserve-refill.ts":
     "submits the cold-to-hot refill built by reserve-refill.ts, which requires all three approved signers and is signed offline",
   "scripts/stellar-multisig-payout-spike.ts":

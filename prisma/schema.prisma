@@ -962,3 +962,42 @@ model DatasetExport {
   @@unique([campaignId, version])
   @@map("dataset_exports")
 }
+
+// #249: the approved signer set of a monitored account (the payout account and
+// the cold reserve). The signer monitor compares the live ledger entry with this
+// row every run. It changes only through `npm run signers:baseline -- --approve`,
+// which writes a SignerBaselineApproval row in the same transaction.
+model SignerBaseline {
+  // The account's G… address.
+  account       String   @id
+  // "payout" | "cold_reserve"
+  role          String
+  masterWeight  Int
+  lowThreshold  Int
+  medThreshold  Int
+  highThreshold Int
+  // [{ key, weight }] sorted by key; the master key is not in the list.
+  signers       Json
+  approvedBy    String
+  note          String?
+  approvedAt    DateTime @default(now())
+
+  @@map("signer_baselines")
+}
+
+// #249: the log of every baseline approval. Append-only: a trigger refuses
+// UPDATE and DELETE.
+model SignerBaselineApproval {
+  id         String   @id @default(uuid())
+  account    String
+  role       String
+  // The baseline it replaced, null for the first approval.
+  previous   Json?
+  next       Json
+  approvedBy String
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@index([account, createdAt])
+  @@map("signer_baseline_approvals")
+}
